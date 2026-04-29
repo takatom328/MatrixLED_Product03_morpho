@@ -39,6 +39,7 @@ class LoopState:
     chromatic_visible: float = 0.0
     chromatic_dissolution: float = 0.0
     chromatic_attraction: float = 0.0
+    prism_flash: float = 0.0
 
 
 def _default_sample() -> PoseSample:
@@ -176,6 +177,7 @@ def sample_loop_state(
     chromatic_visible = 0.0
     chromatic_dissolution = 0.0
     chromatic_attraction = 0.0
+    prism_flash = 0.0
 
     if phase_name in ("water_only", "garden_stone_ambience"):
         visibility = 0.0
@@ -254,6 +256,7 @@ def sample_loop_state(
         fracture_dissolution = 0.0
         chromatic_emergence = max(0.22, pulse) * (0.68 + 0.32 * edge)
         chromatic_attraction = eased
+        prism_flash = math.exp(-((phase_progress - 0.34) / 0.16) ** 2)
     elif phase_name == "butterfly_visible":
         visibility = 1.0
         color = 1.0
@@ -284,6 +287,7 @@ def sample_loop_state(
         fracture_dissolution = fracture_visibility
         chromatic_dissolution = max(0.22, pulse) * (0.62 + 0.38 * eased)
         chromatic_attraction = 1.0 - eased * 0.42
+        prism_flash = math.exp(-((phase_progress - 0.26) / 0.14) ** 2)
     elif phase_name == "marble_fade_to_water":
         eased = _smoothstep(phase_progress)
         visibility = 0.0
@@ -362,6 +366,7 @@ def sample_loop_state(
         fracture_dissolution = fracture_visibility
         chromatic_dissolution = max(0.18, pulse) * 0.60
         chromatic_attraction = 1.0 - eased * 0.55
+        prism_flash = math.exp(-((phase_progress - 0.30) / 0.17) ** 2)
     else:
         visibility = 0.0
         color = 0.0
@@ -404,4 +409,5 @@ def sample_loop_state(
         chromatic_visible=chromatic_visible,
         chromatic_dissolution=chromatic_dissolution,
         chromatic_attraction=chromatic_attraction,
+        prism_flash=prism_flash,
     )

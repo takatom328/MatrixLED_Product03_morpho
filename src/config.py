@@ -43,7 +43,7 @@ class Config:
     height: int = 128
     scale: int = 4
     fps: int = 60
-    gif_fps: int = 24
+    gif_fps: int = 60
     background: tuple[int, int, int] = (0, 0, 0)
     background_max_brightness_ratio: float = 0.15
     background_noise_strength: float = 0.018
@@ -77,14 +77,14 @@ class Config:
     FLAP_RESPONSE_SMOOTHING: float = 0.12
     FLAP_RESPONSE_DECAY: float = 0.90
     FLAP_RESPONSE_DELAY_SEC: float = 0.15
-    LOOP_TOTAL_DURATION_SEC: float = 10.0
+    LOOP_TOTAL_DURATION_SEC: float = 30.0
     PHASE_WATER_ONLY_RATIO: float = 0.12
     PHASE_MERCURY_RATIO: float = 0.12
-    PHASE_MERCURY_TO_MARBLE_RATIO: float = 0.10
+    PHASE_MERCURY_TO_MARBLE_RATIO: float = 0.20
     PHASE_MARBLE_BIRTH_RATIO: float = 0.11
-    PHASE_MARBLE_TO_BUTTERFLY_RATIO: float = 0.20
-    PHASE_VISIBLE_RATIO: float = 0.22
-    PHASE_BUTTERFLY_TO_MARBLE_RATIO: float = 0.13
+    PHASE_MARBLE_TO_BUTTERFLY_RATIO: float = 0.10
+    PHASE_VISIBLE_RATIO: float = 0.10
+    PHASE_BUTTERFLY_TO_MARBLE_RATIO: float = 0.23
     PHASE_MARBLE_FADE_RATIO: float = 0.10
     PHASE_EMERGENCE_RATIO: float = 0.22  # Legacy alias kept for older scripts.
     PHASE_DISSOLUTION_RATIO: float = 0.20  # Legacy alias kept for older scripts.
@@ -172,13 +172,27 @@ class Config:
         (255, 92, 112),   # coral
     )
     WARM_ACCENT_INTENSITY: float = 0.52
-    WARM_ACCENT_ALPHA: float = 0.34
-    FRACTURE_WARM_BLEND: float = 0.30
-    MARBLE_WARM_BLEND: float = 0.075
-    WING_WARM_HIGHLIGHT_BLEND: float = 0.035
+    WARM_ACCENT_ALPHA: float = 0.64
+    FRACTURE_WARM_BLEND: float = 0.60
+    MARBLE_WARM_BLEND: float = 0.45
+    WING_WARM_HIGHLIGHT_BLEND: float = 0.135
     WARM_ACCENT_IN_EMERGENCE: float = 1.00
     WARM_ACCENT_IN_VISIBLE: float = 0.10
     WARM_ACCENT_IN_DISSOLUTION: float = 0.92
+    ENABLE_MAGENTA_ACCENT: bool = True
+    MAGENTA_ACCENT_COLOR: tuple[int, int, int] = (255, 24, 235)
+    MAGENTA_ACCENT_BOOST: float = 2.0
+    FRACTURE_MAGENTA_BLEND: float = 0.34
+    CHROMATIC_CODE_MAGENTA_BLEND: float = 0.44
+    MAGENTA_ACCENT_IN_VISIBLE: float = 0.06
+    MAGENTA_ACCENT_IN_TRANSITION: float = 1.00
+    ENABLE_PRISM_FLASH: bool = True
+    PRISM_FLASH_INTENSITY: float = 0.72
+    PRISM_FLASH_ALPHA: float = 0.46
+    PRISM_FLASH_COLOR: tuple[int, int, int] = (246, 252, 255)
+    PRISM_FLASH_WIDTH: float = 0.18
+    PRISM_FLASH_REFRACTION_BOOST: float = 1.6
+    PRISM_FLASH_FADE_SPEED: float = 0.86
     use_shader: bool = True
     wing_color_mode: str = "recolor"  # "source" keeps PNG colors; "recolor" applies the palette below.
     recolor_strength: float = 0.92
@@ -189,10 +203,10 @@ class Config:
     structural_shimmer_color: tuple[int, int, int] = (90, 245, 255)
     cyan_highlight_band_strength: float = 0.08
     frame_hold_seconds: tuple[float, ...] = (
-        0.120,  # open
-        0.070,  # half_down
-        0.050,  # closed
-        0.090,  # half_up
+        0.130,  # open
+        0.085,  # half_down
+        0.060,  # closed
+        0.105,  # half_up
     )
     pose_width_ratios: tuple[float, ...] = (
         1.00,  # open

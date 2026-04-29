@@ -769,6 +769,13 @@ def apply_chromatic_code_marble_overlay(
     edge_blend: float,
     attraction_to_butterfly: float,
     enable_warm_accents: bool,
+    enable_magenta_accent: bool = False,
+    magenta_color: Color = (255, 24, 235),
+    magenta_boost: float = 1.0,
+    magenta_blend: float = 0.0,
+    magenta_phase: float = 0.0,
+    prism_flash: float = 0.0,
+    prism_refraction_boost: float = 0.0,
 ) -> Image.Image:
     if not enabled or phase_strength <= 0 or intensity <= 0 or alpha <= 0:
         return frame
@@ -806,7 +813,19 @@ def apply_chromatic_code_marble_overlay(
         warm_mix = np.clip(warm_selector * warm_accent_blend, 0.0, 0.26)
         color_rgb = color_rgb * (1.0 - warm_mix[..., None]) + warm_rgb * warm_mix[..., None]
 
-    region_alpha = np.clip((regions * 0.76 + boundary * edge_blend) * mask * phase_strength * alpha, 0.0, 0.58)
+    if enable_magenta_accent and magenta_blend > 0 and magenta_boost > 0 and magenta_phase > 0:
+        magenta_selector = np.clip(1.0 - np.abs(color_field - 0.84) * 4.2, 0.0, 1.0)
+        magenta_selector *= 0.40 + 0.60 * np.clip(boundary + regions * 0.35, 0.0, 1.0)
+        magenta_rgb = _color_array(magenta_color)
+        magenta_mix = np.clip(
+            magenta_selector * magenta_phase * magenta_blend * magenta_boost,
+            0.0,
+            0.48,
+        )
+        color_rgb = color_rgb * (1.0 - magenta_mix[..., None]) + magenta_rgb * magenta_mix[..., None]
+
+    flash_gain = 1.0 + np.clip(prism_flash, 0.0, 1.0) * prism_refraction_boost
+    region_alpha = np.clip((regions * 0.76 + boundary * edge_blend) * mask * phase_strength * alpha * flash_gain, 0.0, 0.72)
     screen = 255.0 - (255.0 - base_rgb) * (255.0 - color_rgb * intensity) / 255.0
     blended = base_rgb * (1.0 - region_alpha[..., None]) + screen * region_alpha[..., None]
     return Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8), "RGB")
@@ -840,6 +859,14 @@ def apply_prism_fracture_overlay(
     warm_in_emergence: float = 1.0,
     warm_in_visible: float = 0.1,
     warm_in_dissolution: float = 1.0,
+    enable_magenta_accent: bool = False,
+    magenta_color: Color = (255, 24, 235),
+    magenta_boost: float = 1.0,
+    fracture_magenta_blend: float = 0.0,
+    magenta_in_visible: float = 0.06,
+    magenta_in_transition: float = 1.0,
+    prism_flash: float = 0.0,
+    prism_refraction_boost: float = 0.0,
 ) -> Image.Image:
     if not enabled or fracture_visibility <= 0 or alpha <= 0 or intensity <= 0:
         return frame
@@ -876,7 +903,8 @@ def apply_prism_fracture_overlay(
         1.0,
     )
     mask = np.clip(silhouette_bias * fracture_visibility * phase_boost, 0.0, 1.0)
-    overlay_alpha = np.clip(fracture * mask * alpha, 0.0, 0.72)
+    flash_gain = 1.0 + np.clip(prism_flash, 0.0, 1.0) * prism_refraction_boost
+    overlay_alpha = np.clip(fracture * mask * alpha * flash_gain, 0.0, 0.86)
     rgb = _fracture_rgb_from_palette(color_field, color_palette)
     if enable_warm_accents and fracture_warm_blend > 0 and warm_intensity > 0 and warm_alpha > 0:
         transition_warm = (
@@ -895,6 +923,20 @@ def apply_prism_fracture_overlay(
             0.36,
         )
         rgb = rgb * (1.0 - warm_mix[..., None]) + warm_rgb * warm_mix[..., None]
+
+    if enable_magenta_accent and fracture_magenta_blend > 0 and magenta_boost > 0:
+        transition_magenta = max(fracture_emergence, fracture_dissolution) * magenta_in_transition
+        visible_magenta = max(0.0, 1.0 - max(fracture_emergence, fracture_dissolution)) * fracture_visibility * magenta_in_visible
+        magenta_phase = np.clip(transition_magenta + visible_magenta + prism_flash * 0.85, 0.0, 1.0)
+        magenta_selector = np.clip(1.0 - np.abs(color_field - 0.86) * 5.0, 0.0, 1.0)
+        magenta_selector *= 0.45 + 0.55 * fracture
+        magenta_rgb = _color_array(magenta_color)
+        magenta_mix = np.clip(
+            magenta_selector * magenta_phase * fracture_magenta_blend * magenta_boost,
+            0.0,
+            0.52,
+        )
+        rgb = rgb * (1.0 - magenta_mix[..., None]) + magenta_rgb * magenta_mix[..., None]
     rgb *= intensity
 
     mode = blend_mode.lower()
@@ -907,6 +949,42 @@ def apply_prism_fracture_overlay(
         screen = 255.0 - (255.0 - base_rgb) * (255.0 - rgb) / 255.0
         blended = base_rgb * (1.0 - overlay_alpha[..., None]) + screen * overlay_alpha[..., None]
 
+    return Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8), "RGB")
+
+
+def apply_prism_flash_overlay(
+    frame: Image.Image,
+    butterfly_alpha: Image.Image,
+    t: float,
+    enabled: bool,
+    prism_flash: float,
+    intensity: float,
+    alpha: float,
+    color: Color,
+    width: float,
+    fade_speed: float,
+) -> Image.Image:
+    if not enabled or prism_flash <= 0 or intensity <= 0 or alpha <= 0:
+        return frame
+
+    base = frame.convert("RGB")
+    base_rgb = np.asarray(base).astype(np.float32)
+    h, w = base_rgb.shape[:2]
+    grid = _render_grid(h, w)
+    butterfly = np.asarray(butterfly_alpha.resize(base.size).convert("L")).astype(np.float32) / 255.0
+
+    diagonal = grid.u * 0.82 + grid.v * 0.38
+    center = 0.28 + 0.18 * math.sin(t * fade_speed + 0.7)
+    band_width = max(0.035, width)
+    band = np.exp(-((diagonal - center) ** 2) / (2.0 * band_width ** 2))
+    side_lobe = np.exp(-((diagonal - center - band_width * 1.15) ** 2) / (2.0 * (band_width * 0.55) ** 2)) * 0.38
+    shimmer = 0.70 + 0.30 * np.sin(grid.xx * 0.12 - grid.yy * 0.05 + t * 3.4)
+    mask = np.clip((band + side_lobe) * shimmer * (0.35 + 0.65 * butterfly), 0.0, 1.0)
+
+    flash_alpha = np.clip(mask * prism_flash * alpha, 0.0, 0.74)
+    flash_rgb = _color_array(color) * intensity
+    screen = 255.0 - (255.0 - base_rgb) * (255.0 - flash_rgb) / 255.0
+    blended = base_rgb * (1.0 - flash_alpha[..., None]) + screen * flash_alpha[..., None]
     return Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8), "RGB")
 
 
@@ -1457,6 +1535,21 @@ def render_frame(
     warm_accent_in_emergence: float = 1.0,
     warm_accent_in_visible: float = 0.10,
     warm_accent_in_dissolution: float = 0.92,
+    enable_magenta_accent: bool = False,
+    magenta_accent_color: Color = (255, 24, 235),
+    magenta_accent_boost: float = 1.0,
+    fracture_magenta_blend: float = 0.34,
+    chromatic_code_magenta_blend: float = 0.44,
+    magenta_accent_in_visible: float = 0.06,
+    magenta_accent_in_transition: float = 1.0,
+    enable_prism_flash: bool = False,
+    prism_flash: float = 0.0,
+    prism_flash_intensity: float = 0.72,
+    prism_flash_alpha: float = 0.36,
+    prism_flash_color: Color = (246, 252, 255),
+    prism_flash_width: float = 0.18,
+    prism_flash_refraction_boost: float = 1.15,
+    prism_flash_fade_speed: float = 0.86,
     wing_color_mode: str = "source",
     wing_palette: Palette = ((4, 18, 74), (0, 92, 190), (42, 230, 255)),
     recolor_strength: float = 0.9,
@@ -1653,6 +1746,19 @@ def render_frame(
         0.0,
         1.0,
     )
+    chromatic_magenta_phase = np.clip(
+        (
+            chromatic_mercury_to_marble
+            + chromatic_marble_birth
+            + chromatic_emergence
+            + chromatic_dissolution
+        ) * magenta_accent_in_transition
+        + chromatic_visible * magenta_accent_in_visible,
+        0.0,
+        1.0,
+    )
+    active_prism_flash = np.clip(prism_flash if enable_prism_flash else 0.0, 0.0, 1.0)
+    flash_refraction = prism_flash_refraction_boost if enable_prism_flash else 0.0
     frame = apply_chromatic_code_marble_overlay(
         frame,
         butterfly_alpha=butterfly_alpha,
@@ -1672,6 +1778,13 @@ def render_frame(
         edge_blend=chromatic_code_edge_blend,
         attraction_to_butterfly=chromatic_code_attraction_to_butterfly,
         enable_warm_accents=enable_warm_accents,
+        enable_magenta_accent=enable_magenta_accent,
+        magenta_color=magenta_accent_color,
+        magenta_boost=magenta_accent_boost,
+        magenta_blend=chromatic_code_magenta_blend,
+        magenta_phase=chromatic_magenta_phase,
+        prism_flash=active_prism_flash,
+        prism_refraction_boost=flash_refraction,
     )
     frame = apply_prism_fracture_overlay(
         frame,
@@ -1701,6 +1814,26 @@ def render_frame(
         warm_in_emergence=warm_accent_in_emergence,
         warm_in_visible=warm_accent_in_visible,
         warm_in_dissolution=warm_accent_in_dissolution,
+        enable_magenta_accent=enable_magenta_accent,
+        magenta_color=magenta_accent_color,
+        magenta_boost=magenta_accent_boost,
+        fracture_magenta_blend=fracture_magenta_blend,
+        magenta_in_visible=magenta_accent_in_visible,
+        magenta_in_transition=magenta_accent_in_transition,
+        prism_flash=active_prism_flash,
+        prism_refraction_boost=flash_refraction,
+    )
+    frame = apply_prism_flash_overlay(
+        frame,
+        butterfly_alpha=butterfly_alpha,
+        t=t,
+        enabled=enable_prism_flash,
+        prism_flash=active_prism_flash,
+        intensity=prism_flash_intensity,
+        alpha=prism_flash_alpha,
+        color=prism_flash_color,
+        width=prism_flash_width,
+        fade_speed=prism_flash_fade_speed,
     )
     return apply_front_water_ripple_overlay(
         frame,
