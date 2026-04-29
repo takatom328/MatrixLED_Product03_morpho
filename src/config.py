@@ -47,6 +47,13 @@ class Config:
     background: tuple[int, int, int] = (0, 0, 0)
     background_max_brightness_ratio: float = 0.15
     background_noise_strength: float = 0.018
+    BACKGROUND_STONE_COLOR: tuple[int, int, int] = (7, 9, 11)
+    BACKGROUND_MOSS_COLOR: tuple[int, int, int] = (18, 54, 34)
+    BACKGROUND_SKY_REFLECTION_COLOR: tuple[int, int, int] = (128, 188, 210)
+    MOSS_INTENSITY: float = 0.16
+    STONE_TEXTURE_INTENSITY: float = 0.28
+    SKY_REFLECTION_INTENSITY: float = 0.10
+    JAPANESE_GARDEN_BG_BLEND: float = 0.82
     ENABLE_WATER_RIPPLE_OVERLAY: bool = True
     WATER_RIPPLE_PRESET: str = "visibility_check"
     WATER_RIPPLE_SPEED: float = 0.16
@@ -70,13 +77,15 @@ class Config:
     FLAP_RESPONSE_SMOOTHING: float = 0.12
     FLAP_RESPONSE_DECAY: float = 0.90
     FLAP_RESPONSE_DELAY_SEC: float = 0.15
-    LOOP_TOTAL_DURATION_SEC: float = 8.0
-    PHASE_WATER_ONLY_RATIO: float = 0.16
-    PHASE_MARBLE_BIRTH_RATIO: float = 0.14
-    PHASE_MARBLE_TO_BUTTERFLY_RATIO: float = 0.22
-    PHASE_VISIBLE_RATIO: float = 0.28
-    PHASE_BUTTERFLY_TO_MARBLE_RATIO: float = 0.14
-    PHASE_MARBLE_FADE_RATIO: float = 0.06
+    LOOP_TOTAL_DURATION_SEC: float = 10.0
+    PHASE_WATER_ONLY_RATIO: float = 0.12
+    PHASE_MERCURY_RATIO: float = 0.12
+    PHASE_MERCURY_TO_MARBLE_RATIO: float = 0.10
+    PHASE_MARBLE_BIRTH_RATIO: float = 0.11
+    PHASE_MARBLE_TO_BUTTERFLY_RATIO: float = 0.20
+    PHASE_VISIBLE_RATIO: float = 0.22
+    PHASE_BUTTERFLY_TO_MARBLE_RATIO: float = 0.13
+    PHASE_MARBLE_FADE_RATIO: float = 0.10
     PHASE_EMERGENCE_RATIO: float = 0.22  # Legacy alias kept for older scripts.
     PHASE_DISSOLUTION_RATIO: float = 0.20  # Legacy alias kept for older scripts.
     PHASE_BACK_TO_WATER_RATIO: float = 0.08  # Legacy alias kept for older scripts.
@@ -88,6 +97,18 @@ class Config:
     DISSOLUTION_WATER_BLEND: float = 0.70
     WATER_ONLY_RIPPLE_INTENSITY: float = 0.62
     VISIBLE_BUTTERFLY_RIPPLE_INTENSITY: float = 0.44
+    ENABLE_MERCURY_PHASE: bool = True
+    MERCURY_BASE_COLOR: tuple[int, int, int] = (122, 132, 138)
+    MERCURY_HIGHLIGHT_COLOR: tuple[int, int, int] = (238, 244, 246)
+    MERCURY_SHADOW_COLOR: tuple[int, int, int] = (14, 17, 20)
+    MERCURY_REFLECTION_COLOR: tuple[int, int, int] = (126, 170, 190)
+    MERCURY_INTENSITY: float = 0.82
+    MERCURY_ALPHA: float = 0.58
+    MERCURY_SMOOTHNESS: float = 0.78
+    MERCURY_FLOW_SPEED: float = 0.13
+    MERCURY_DISTORTION_STRENGTH: float = 1.15
+    MERCURY_SPECULAR_STRENGTH: float = 0.72
+    MERCURY_TO_MARBLE_BLEND: float = 0.74
     ENABLE_MARBLE_TRANSITION: bool = True
     MARBLE_SCALE: float = 0.055
     MARBLE_SPEED: float = 0.18
@@ -102,6 +123,62 @@ class Config:
     MARBLE_COLOR_REVEAL_DELAY: float = 0.34
     BUTTERFLY_TO_MARBLE_DISSOLVE: float = 0.78
     MARBLE_FADE_OUT: float = 0.92
+    ENABLE_FRACTURE_LAYER: bool = True
+    FRACTURE_INTENSITY: float = 0.72
+    FRACTURE_ALPHA: float = 0.42
+    FRACTURE_LINE_THICKNESS: float = 1.45
+    FRACTURE_SCALE: float = 0.082
+    FRACTURE_COLOR_PALETTE: tuple[tuple[int, int, int], ...] = (
+        (78, 245, 255),   # cyan
+        (34, 118, 255),   # electric blue
+        (126, 92, 255),   # violet
+        (226, 70, 216),   # magenta, used sparingly
+        (232, 238, 244),  # silver white
+    )
+    FRACTURE_EMERGENCE_BOOST: float = 0.92
+    FRACTURE_DISSOLUTION_BOOST: float = 0.86
+    FRACTURE_VISIBLE_DECAY: float = 0.16
+    FRACTURE_ATTRACTION_TO_BUTTERFLY: float = 0.82
+    FRACTURE_ANIMATION_SPEED: float = 0.22
+    FRACTURE_BLEND_MODE: str = "screen"  # "screen", "add", or "lighten".
+    FRACTURE_EDGE_BIAS: float = 0.66
+    ENABLE_CHROMATIC_CODE_LAYER: bool = True
+    CHROMATIC_CODE_INTENSITY: float = 0.58
+    CHROMATIC_CODE_ALPHA: float = 0.34
+    CHROMATIC_CODE_SCALE: float = 0.045
+    CHROMATIC_CODE_CELL_SCALE: float = 0.095
+    CHROMATIC_CODE_DRIFT_SPEED: float = 0.11
+    CHROMATIC_CODE_WARP_STRENGTH: float = 1.25
+    CHROMATIC_CODE_COLOR_PALETTE: tuple[tuple[int, int, int], ...] = (
+        (44, 235, 255),   # cyan
+        (22, 104, 255),   # electric blue
+        (118, 80, 255),   # violet
+        (224, 232, 240),  # silver white
+        (208, 64, 216),   # magenta accent
+    )
+    CHROMATIC_CODE_WARM_ACCENT_BLEND: float = 0.18
+    CHROMATIC_CODE_EDGE_BLEND: float = 0.32
+    CHROMATIC_CODE_ATTRACTION_TO_BUTTERFLY: float = 0.72
+    CHROMATIC_CODE_IN_MERCURY_TO_MARBLE: float = 0.54
+    CHROMATIC_CODE_IN_MARBLE_BIRTH: float = 0.58
+    CHROMATIC_CODE_IN_EMERGENCE: float = 0.70
+    CHROMATIC_CODE_IN_VISIBLE: float = 0.08
+    CHROMATIC_CODE_IN_DISSOLUTION: float = 0.68
+    ENABLE_WARM_ACCENTS: bool = True
+    WARM_ACCENT_PALETTE: tuple[tuple[int, int, int], ...] = (
+        (255, 178, 64),   # amber
+        (255, 216, 96),   # gold
+        (255, 126, 58),   # orange
+        (255, 92, 112),   # coral
+    )
+    WARM_ACCENT_INTENSITY: float = 0.52
+    WARM_ACCENT_ALPHA: float = 0.34
+    FRACTURE_WARM_BLEND: float = 0.30
+    MARBLE_WARM_BLEND: float = 0.075
+    WING_WARM_HIGHLIGHT_BLEND: float = 0.035
+    WARM_ACCENT_IN_EMERGENCE: float = 1.00
+    WARM_ACCENT_IN_VISIBLE: float = 0.10
+    WARM_ACCENT_IN_DISSOLUTION: float = 0.92
     use_shader: bool = True
     wing_color_mode: str = "recolor"  # "source" keeps PNG colors; "recolor" applies the palette below.
     recolor_strength: float = 0.92

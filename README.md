@@ -70,12 +70,27 @@ use_shader = True
 background = (0, 0, 0)
 background_max_brightness_ratio = 0.15
 background_noise_strength = 0.018
+BACKGROUND_STONE_COLOR = (7, 9, 11)
+BACKGROUND_MOSS_COLOR = (18, 54, 34)
+BACKGROUND_SKY_REFLECTION_COLOR = (128, 188, 210)
+MOSS_INTENSITY = 0.16
+STONE_TEXTURE_INTENSITY = 0.28
+SKY_REFLECTION_INTENSITY = 0.10
+JAPANESE_GARDEN_BG_BLEND = 0.82
 ```
 
 `background_max_brightness_ratio` keeps the background luminance capped at about
 10-20% of the butterfly luminance. The default `0.15` means 15%.
 `background_noise_strength` adds a very weak blue atmospheric field while
 staying under that luminance cap.
+
+The Japanese-garden background settings are abstract material cues rather than
+literal scenery. `BACKGROUND_STONE_COLOR` shifts the flat black toward wet
+stone / sumi black, `STONE_TEXTURE_INTENSITY` adds low-contrast mineral grain,
+`MOSS_INTENSITY` introduces localized deep-green softness, and
+`SKY_REFLECTION_INTENSITY` adds a few restrained pale-blue reflections as if
+stone or water were catching the sky. Keep `JAPANESE_GARDEN_BG_BLEND` below
+`1.0` if the background starts competing with the butterfly.
 
 Water ripple overlay settings create a thin front-surface membrane and a
 matching reflection projected onto the wing surface:
@@ -122,17 +137,20 @@ non-uniform flap timing. The water response uses delayed absolute velocity, so
 the ripple grows slightly after a wing movement and then decays instead of
 snapping on/off.
 
-The full animation loop now transitions through a silver marble field before
-and after the butterfly is visible:
+The full animation loop now starts from a quiet Japanese-garden ambience, moves
+through a mercury-like mirror liquid, then transitions into the silver marble
+field before the butterfly is visible:
 
 ```python
-LOOP_TOTAL_DURATION_SEC = 8.0
-PHASE_WATER_ONLY_RATIO = 0.16
-PHASE_MARBLE_BIRTH_RATIO = 0.14
-PHASE_MARBLE_TO_BUTTERFLY_RATIO = 0.22
-PHASE_VISIBLE_RATIO = 0.28
-PHASE_BUTTERFLY_TO_MARBLE_RATIO = 0.14
-PHASE_MARBLE_FADE_RATIO = 0.06
+LOOP_TOTAL_DURATION_SEC = 10.0
+PHASE_WATER_ONLY_RATIO = 0.12
+PHASE_MERCURY_RATIO = 0.12
+PHASE_MERCURY_TO_MARBLE_RATIO = 0.10
+PHASE_MARBLE_BIRTH_RATIO = 0.11
+PHASE_MARBLE_TO_BUTTERFLY_RATIO = 0.20
+PHASE_VISIBLE_RATIO = 0.22
+PHASE_BUTTERFLY_TO_MARBLE_RATIO = 0.13
+PHASE_MARBLE_FADE_RATIO = 0.10
 
 ENABLE_BUTTERFLY_EMERGENCE = True
 EMERGENCE_NOISE_SCALE = 0.075
@@ -142,6 +160,19 @@ MARBLE_COLOR_REVEAL_DELAY = 0.34
 DISSOLUTION_WATER_BLEND = 0.70
 WATER_ONLY_RIPPLE_INTENSITY = 0.62
 VISIBLE_BUTTERFLY_RIPPLE_INTENSITY = 0.44
+
+ENABLE_MERCURY_PHASE = True
+MERCURY_BASE_COLOR = (122, 132, 138)
+MERCURY_HIGHLIGHT_COLOR = (238, 244, 246)
+MERCURY_SHADOW_COLOR = (14, 17, 20)
+MERCURY_REFLECTION_COLOR = (126, 170, 190)
+MERCURY_INTENSITY = 0.82
+MERCURY_ALPHA = 0.58
+MERCURY_SMOOTHNESS = 0.78
+MERCURY_FLOW_SPEED = 0.13
+MERCURY_DISTORTION_STRENGTH = 1.15
+MERCURY_SPECULAR_STRENGTH = 0.72
+MERCURY_TO_MARBLE_BLEND = 0.74
 
 ENABLE_MARBLE_TRANSITION = True
 MARBLE_SCALE = 0.055
@@ -156,15 +187,138 @@ MARBLE_TO_BUTTERFLY_ATTRACTION = 0.88
 MARBLE_EDGE_REVEAL = 0.42
 BUTTERFLY_TO_MARBLE_DISSOLVE = 0.78
 MARBLE_FADE_OUT = 0.92
+
+ENABLE_FRACTURE_LAYER = True
+FRACTURE_INTENSITY = 0.72
+FRACTURE_ALPHA = 0.42
+FRACTURE_LINE_THICKNESS = 1.45
+FRACTURE_SCALE = 0.082
+FRACTURE_COLOR_PALETTE = (
+    (78, 245, 255),
+    (34, 118, 255),
+    (126, 92, 255),
+    (226, 70, 216),
+    (232, 238, 244),
+)
+FRACTURE_EMERGENCE_BOOST = 0.92
+FRACTURE_DISSOLUTION_BOOST = 0.86
+FRACTURE_VISIBLE_DECAY = 0.16
+FRACTURE_ATTRACTION_TO_BUTTERFLY = 0.82
+FRACTURE_ANIMATION_SPEED = 0.22
+FRACTURE_BLEND_MODE = "screen"
+FRACTURE_EDGE_BIAS = 0.66
+
+ENABLE_CHROMATIC_CODE_LAYER = True
+CHROMATIC_CODE_INTENSITY = 0.58
+CHROMATIC_CODE_ALPHA = 0.34
+CHROMATIC_CODE_SCALE = 0.045
+CHROMATIC_CODE_CELL_SCALE = 0.095
+CHROMATIC_CODE_DRIFT_SPEED = 0.11
+CHROMATIC_CODE_WARP_STRENGTH = 1.25
+CHROMATIC_CODE_COLOR_PALETTE = (
+    (44, 235, 255),
+    (22, 104, 255),
+    (118, 80, 255),
+    (224, 232, 240),
+    (208, 64, 216),
+)
+CHROMATIC_CODE_WARM_ACCENT_BLEND = 0.18
+CHROMATIC_CODE_EDGE_BLEND = 0.32
+CHROMATIC_CODE_ATTRACTION_TO_BUTTERFLY = 0.72
+CHROMATIC_CODE_IN_MERCURY_TO_MARBLE = 0.54
+CHROMATIC_CODE_IN_MARBLE_BIRTH = 0.58
+CHROMATIC_CODE_IN_EMERGENCE = 0.70
+CHROMATIC_CODE_IN_VISIBLE = 0.08
+CHROMATIC_CODE_IN_DISSOLUTION = 0.68
+
+ENABLE_WARM_ACCENTS = True
+WARM_ACCENT_PALETTE = (
+    (255, 178, 64),
+    (255, 216, 96),
+    (255, 126, 58),
+    (255, 92, 112),
+)
+WARM_ACCENT_INTENSITY = 0.52
+WARM_ACCENT_ALPHA = 0.34
+FRACTURE_WARM_BLEND = 0.30
+MARBLE_WARM_BLEND = 0.075
+WING_WARM_HIGHLIGHT_BLEND = 0.035
+WARM_ACCENT_IN_EMERGENCE = 1.00
+WARM_ACCENT_IN_VISIBLE = 0.10
+WARM_ACCENT_IN_DISSOLUTION = 0.92
 ```
 
-Loop phases are `water_only`, `marble_birth`, `marble_to_butterfly`,
-`butterfly_visible`, `butterfly_to_marble`, and `marble_fade_to_water`.
-`marble_birth` creates an abstract silver-gray fluid shape before the butterfly
-is readable. `marble_to_butterfly` attracts that field into the butterfly mask:
-edge/silver structure appears first, then the blue wing color. On the way out,
-`butterfly_to_marble` weakens the blue first and lets the silhouette loosen back
-into a silver marble field before `marble_fade_to_water` returns to water-only.
+Loop phases are `garden_stone_ambience`, `mercury_mirror_liquid`,
+`mercury_to_marble`, `marble_birth`, `marble_to_butterfly`,
+`butterfly_visible`, `butterfly_to_marble`, and
+`marble_to_mercury_or_fade`. The mercury phase uses broad, smooth metallic
+reflections instead of ripple lines: silver-white highlights, black-silver
+shadows, and a faint sky-blue reflection slide like a liquid mirror. During
+`mercury_to_marble`, the mirror surface loosens into faint veins before the
+marble layer takes over. On the way out, the butterfly dissolves back to marble,
+then the marble briefly regains a muted mercury gloss before returning to the
+quiet garden-stone ambience.
+
+Mercury tuning:
+
+```text
+MERCURY_ALPHA / MERCURY_INTENSITY        # overall mirror visibility
+MERCURY_SMOOTHNESS                       # higher keeps it liquid-metal smooth
+MERCURY_FLOW_SPEED                       # slow, sliding mirror movement
+MERCURY_DISTORTION_STRENGTH              # broad surface deformation
+MERCURY_SPECULAR_STRENGTH                # silver-white mirror flashes
+MERCURY_TO_MARBLE_BLEND                  # how much the mirror veins loosen into marble
+```
+
+The optional fracture layer adds a cold prism-crack accent between the marble
+and butterfly states. It is nearly absent in `water_only`, starts faintly during
+`marble_birth`, becomes most visible in `marble_to_butterfly` and
+`butterfly_to_marble`, and decays to a tiny trace while the butterfly is fully
+visible. The pattern is procedural, using coarse crack-like lines plus a
+cellular component so it remains readable at 128x128 without becoming a
+constant VJ-style sparkle.
+
+The chromatic code layer expands that idea from thin crack lines into unstable
+color regions, like an LCD color layer melting into liquid marble. It uses
+large, slow-moving cells plus warped color bands, then leaves the fracture layer
+on top as a finer outline. It is strongest during `mercury_to_marble`,
+`marble_birth`, `marble_to_butterfly`, and `butterfly_to_marble`; it is only a
+small residue during `butterfly_visible` so the blue Morpho remains readable.
+During emergence, `CHROMATIC_CODE_ATTRACTION_TO_BUTTERFLY` pulls those color
+islands toward the wing silhouette.
+
+Practical fracture tuning:
+
+```text
+FRACTURE_ALPHA / FRACTURE_INTENSITY      # overall visibility
+FRACTURE_LINE_THICKNESS                  # line width for 128x128 readability
+FRACTURE_SCALE                           # crack spacing
+FRACTURE_EMERGENCE_BOOST                 # stronger during formation
+FRACTURE_DISSOLUTION_BOOST               # stronger during collapse
+FRACTURE_VISIBLE_DECAY                   # tiny residue during full butterfly
+FRACTURE_ATTRACTION_TO_BUTTERFLY         # pull lines toward wing silhouette
+FRACTURE_BLEND_MODE                      # screen, add, or lighten
+```
+
+Practical chromatic-code tuning:
+
+```text
+CHROMATIC_CODE_ALPHA / INTENSITY         # overall color-region visibility
+CHROMATIC_CODE_SCALE                     # marble-flow size
+CHROMATIC_CODE_CELL_SCALE                # color-cell size; keep coarse for 128x128
+CHROMATIC_CODE_DRIFT_SPEED               # slow advection / drift
+CHROMATIC_CODE_WARP_STRENGTH             # how much the cells melt
+CHROMATIC_CODE_EDGE_BLEND                # thin boundary visibility
+CHROMATIC_CODE_WARM_ACCENT_BLEND         # amber/gold/coral amount
+CHROMATIC_CODE_IN_VISIBLE                # keep low so the butterfly stays dominant
+```
+
+Warm accents are intentionally sparse and phase-gated. Amber/gold/orange/coral
+tones mostly appear inside the prism-crack layer during
+`marble_to_butterfly` and `butterfly_to_marble`. The fully visible butterfly
+keeps only a small warm residue so the blue Morpho color stays dominant.
+`MARBLE_WARM_BLEND` and `WING_WARM_HIGHLIGHT_BLEND` are deliberately low:
+raise them only if the 128x128 preview needs a little more color contrast.
 
 Preset reference values are available in `WATER_RIPPLE_PRESETS`:
 

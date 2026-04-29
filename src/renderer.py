@@ -36,6 +36,11 @@ def _luminance(rgb: np.ndarray) -> np.ndarray:
     return rgb[..., 0] * 0.2126 + rgb[..., 1] * 0.7152 + rgb[..., 2] * 0.0722
 
 
+def _smoothstep_array(value: np.ndarray) -> np.ndarray:
+    value = np.clip(value, 0.0, 1.0)
+    return value * value * (3.0 - 2.0 * value)
+
+
 def _average_butterfly_luminance(frame: Image.Image) -> float:
     rgba = np.asarray(frame.convert("RGBA")).astype(np.float32)
     alpha = rgba[..., 3] > 10
@@ -71,13 +76,29 @@ def _soft_blue_background(
     max_background_brightness_ratio: float,
     noise_strength: float,
     t: float,
+    stone_color: Color = (7, 9, 11),
+    moss_color: Color = (18, 54, 34),
+    sky_reflection_color: Color = (128, 188, 210),
+    moss_intensity: float = 0.0,
+    stone_texture_intensity: float = 0.0,
+    sky_reflection_intensity: float = 0.0,
+    japanese_garden_bg_blend: float = 0.0,
 ) -> Image.Image:
     background = clamp_background_brightness(background, butterfly_luminance, max_background_brightness_ratio)
-    if noise_strength <= 0:
+    garden_blend = max(0.0, min(1.0, japanese_garden_bg_blend))
+    if noise_strength <= 0 and garden_blend <= 0:
         return Image.new("RGBA", size, (*background, 255))
 
     width, height = size
     yy, xx = np.mgrid[0:height, 0:width]
+    base = _color_array(background).reshape(1, 1, 3)
+
+    if garden_blend > 0:
+        stone = _color_array(stone_color).reshape(1, 1, 3)
+        base = base * (1.0 - garden_blend) + stone * garden_blend
+
+    rgb = np.repeat(np.repeat(base, height, axis=0), width, axis=1)
+
     field = (
         0.55
         + 0.25 * np.sin(xx * 0.13 + yy * 0.07 + t * 0.9)
@@ -91,8 +112,40 @@ def _soft_blue_background(
     if blue_luma > 0:
         blue *= max_luma / blue_luma
 
-    base = _color_array(background).reshape(1, 1, 3)
-    rgb = base + blue.reshape(1, 1, 3) * field[..., None]
+    rgb = rgb + blue.reshape(1, 1, 3) * field[..., None]
+
+    if garden_blend > 0:
+        stone_texture = (
+            0.48
+            + 0.22 * np.sin(xx * 0.23 + yy * 0.17 + t * 0.12)
+            + 0.18 * np.sin(xx * 0.071 - yy * 0.19 - t * 0.08 + 2.1)
+            + 0.12 * np.sin((xx + yy) * 0.041 + t * 0.05)
+        )
+        stone_texture = np.clip(stone_texture, 0.0, 1.0)
+        stone_gain = 1.0 + (stone_texture - 0.5) * stone_texture_intensity * garden_blend
+        rgb *= stone_gain[..., None]
+
+        moss_field = (
+            0.50
+            + 0.30 * np.sin(xx * 0.034 + yy * 0.051 + t * 0.10)
+            + 0.24 * np.sin(xx * 0.061 - yy * 0.027 - t * 0.06 + 1.9)
+            + 0.18 * np.sin((xx - yy) * 0.023 + t * 0.04 + 0.7)
+        )
+        moss_field = np.clip((moss_field - 0.56) / 0.44, 0.0, 1.0)
+        moss_field *= np.clip(1.0 - np.abs((xx / max(1, width - 1)) - 0.42) * 1.1, 0.0, 1.0)
+        moss = _color_array(moss_color).reshape(1, 1, 3)
+        moss_mix = np.clip(moss_field * moss_intensity * garden_blend, 0.0, 0.26)
+        rgb = rgb * (1.0 - moss_mix[..., None]) + moss * moss_mix[..., None]
+
+        sky_lines = (
+            np.exp(-((np.abs(np.sin(xx * 0.055 + yy * 0.018 + t * 0.35)) / 0.18) ** 2)) * 0.70
+            + np.exp(-((np.abs(np.sin(xx * 0.021 - yy * 0.046 - t * 0.22 + 1.2)) / 0.16) ** 2)) * 0.30
+        )
+        sky_lines *= np.clip(0.82 - np.abs((yy / max(1, height - 1)) - 0.40) * 0.85, 0.0, 1.0)
+        sky = _color_array(sky_reflection_color).reshape(1, 1, 3)
+        sky_mix = np.clip(sky_lines * sky_reflection_intensity * garden_blend, 0.0, 0.18)
+        rgb = rgb * (1.0 - sky_mix[..., None]) + sky * sky_mix[..., None]
+
     rgb_luma = _luminance(rgb)
     ceiling = max(0.0, butterfly_luminance * max_background_brightness_ratio)
     over = rgb_luma > ceiling
@@ -270,6 +323,50 @@ def apply_butterfly_emergence(
     return Image.fromarray(rgba.astype(np.uint8), "RGBA")
 
 
+def apply_warm_wing_accent(
+    frame: Image.Image,
+    t: float,
+    enabled: bool,
+    warm_phase: float,
+    warm_palette: tuple[Color, ...],
+    warm_intensity: float,
+    warm_alpha: float,
+    wing_warm_highlight_blend: float,
+) -> Image.Image:
+    if not enabled or warm_phase <= 0 or warm_intensity <= 0 or warm_alpha <= 0 or wing_warm_highlight_blend <= 0:
+        return frame
+
+    rgba = np.asarray(frame.convert("RGBA")).astype(np.float32)
+    alpha = rgba[..., 3] / 255.0
+    if alpha.max() <= 0:
+        return frame
+
+    h, w = alpha.shape
+    grid = _render_grid(h, w)
+    masks = estimate_morpho_masks(rgba, grid)
+    x = grid.xx.astype(np.float32)
+    y = grid.yy.astype(np.float32)
+    glint = (
+        0.55
+        + 0.25 * np.sin(x * 0.16 - y * 0.08 + t * 1.8)
+        + 0.20 * np.sin(x * 0.045 + y * 0.12 - t * 1.2 + 1.1)
+    )
+    glint = np.clip((glint - 0.66) / 0.34, 0.0, 1.0)
+    warm_rgb = _warm_rgb_from_palette(glint, warm_palette)
+    warm_mask = np.clip(
+        glint * masks.wing * (1.0 - masks.body) * (1.0 - masks.edge * 0.45) * alpha,
+        0.0,
+        1.0,
+    )
+    mix = np.clip(
+        warm_mask * warm_phase * warm_intensity * warm_alpha * wing_warm_highlight_blend,
+        0.0,
+        0.12,
+    )
+    rgba[..., :3] = np.clip(rgba[..., :3] * (1.0 - mix[..., None]) + warm_rgb * mix[..., None], 0, 255)
+    return Image.fromarray(rgba.astype(np.uint8), "RGBA")
+
+
 def _marble_field(
     size: tuple[int, int],
     t: float,
@@ -295,6 +392,117 @@ def _marble_field(
     return marble.astype(np.float32), grid
 
 
+def _mercury_field(
+    size: tuple[int, int],
+    t: float,
+    smoothness: float,
+    flow_speed: float,
+    distortion_strength: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, RenderGrid]:
+    width, height = size
+    grid = _render_grid(height, width)
+    x = grid.xx.astype(np.float32)
+    y = grid.yy.astype(np.float32)
+
+    speed = t * flow_speed
+    distortion = distortion_strength * (
+        0.58 * np.sin(y * 0.035 + speed * 5.2)
+        + 0.42 * np.sin((x + y) * 0.022 - speed * 3.8 + 1.1)
+    )
+    broad = (
+        0.44 * np.sin(x * 0.038 + y * 0.020 + distortion + speed * 7.0)
+        + 0.34 * np.sin(x * 0.018 - y * 0.046 - distortion * 0.62 - speed * 4.8)
+        + 0.22 * np.sin((x - y) * 0.024 + distortion * 0.38 + speed * 3.1 + 2.0)
+    )
+    mirror = np.clip(0.5 + broad * 0.5, 0.0, 1.0)
+    smooth = max(0.05, min(1.0, smoothness))
+    mirror = mirror * smooth + (0.5 + 0.5 * np.sin(x * 0.012 + y * 0.017 + speed * 2.0)) * (1.0 - smooth)
+
+    gy, gx = np.gradient(mirror)
+    slope = np.sqrt(gx * gx + gy * gy)
+    specular = np.exp(-((slope - 0.012) ** 2) / max(0.00018, 0.0014 * (1.0 - smooth + 0.25)))
+    specular *= 0.55 + 0.45 * np.sin(x * 0.027 + y * 0.014 + speed * 5.5)
+    specular = np.clip(specular, 0.0, 1.0)
+
+    reflection_band = np.clip(
+        0.50
+        + 0.28 * np.sin(x * 0.026 - y * 0.018 + speed * 4.2)
+        + 0.22 * np.sin(y * 0.035 + speed * 2.8 + 1.6),
+        0.0,
+        1.0,
+    )
+    return mirror.astype(np.float32), specular.astype(np.float32), reflection_band.astype(np.float32), grid
+
+
+def apply_mercury_mirror_overlay(
+    frame: Image.Image,
+    t: float,
+    enabled: bool,
+    mercury_visibility: float,
+    mercury_to_marble: float,
+    marble_to_mercury: float,
+    base_color: Color,
+    highlight_color: Color,
+    shadow_color: Color,
+    reflection_color: Color,
+    intensity: float,
+    alpha: float,
+    smoothness: float,
+    flow_speed: float,
+    distortion_strength: float,
+    specular_strength: float,
+    mercury_to_marble_blend: float,
+) -> Image.Image:
+    if not enabled or mercury_visibility <= 0 or alpha <= 0 or intensity <= 0:
+        return frame
+
+    base = frame.convert("RGBA")
+    mirror, specular, reflection_band, grid = _mercury_field(
+        base.size,
+        t=t,
+        smoothness=smoothness,
+        flow_speed=flow_speed,
+        distortion_strength=distortion_strength,
+    )
+
+    cx = np.abs(grid.u - 0.5)
+    cy = np.abs(grid.v - 0.52)
+    liquid_pool = np.clip(1.0 - 1.16 * cx - 0.72 * cy, 0.0, 1.0)
+    liquid_pool = _smoothstep_array(liquid_pool)
+
+    transition = np.clip(mercury_to_marble * mercury_to_marble_blend, 0.0, 1.0)
+    return_gloss = np.clip(marble_to_mercury, 0.0, 1.0)
+    mirror_mass = np.clip(liquid_pool * (1.0 - transition * 0.35 + return_gloss * 0.18), 0.0, 1.0)
+
+    shadow = _color_array(shadow_color)
+    base_metal = _color_array(base_color)
+    highlight = _color_array(highlight_color)
+    reflection = _color_array(reflection_color)
+
+    metal = shadow * (1.0 - mirror[..., None]) + base_metal * mirror[..., None]
+    metal = metal * (1.0 - reflection_band[..., None] * 0.24) + reflection * (reflection_band[..., None] * 0.24)
+    spec = np.clip(specular * specular_strength * (1.0 - transition * 0.42), 0.0, 1.0)
+    metal = metal * (1.0 - spec[..., None]) + highlight * spec[..., None]
+
+    # During mercury->marble, faint vein hints appear inside the liquid mirror
+    # so the metal surface visually loosens before the marble layer takes over.
+    vein = np.clip(
+        0.5 + 0.5 * np.sin(grid.xx * 0.052 + grid.yy * 0.033 + t * flow_speed * 8.0 + mirror * 2.6),
+        0.0,
+        1.0,
+    )
+    vein = np.clip((vein - 0.66) / 0.34, 0.0, 1.0) * transition
+    metal = metal * (1.0 - vein[..., None] * 0.18) + highlight * (vein[..., None] * 0.18)
+
+    overlay_alpha = np.clip(mirror_mass * mercury_visibility * alpha * (0.54 + mirror * 0.46), 0.0, 0.82)
+    overlay = Image.fromarray(
+        np.dstack([np.clip(metal * intensity, 0, 255), overlay_alpha[..., None] * 255.0]).astype(np.uint8),
+        "RGBA",
+    )
+    base.alpha_composite(overlay)
+    return base.convert("RGB")
+
+
 def apply_marble_transition_overlay(
     frame: Image.Image,
     butterfly_alpha: Image.Image,
@@ -316,6 +524,12 @@ def apply_marble_transition_overlay(
     edge_reveal: float,
     dissolve_strength: float,
     fade_out: float,
+    enable_warm_accents: bool = False,
+    warm_palette: tuple[Color, ...] = (),
+    warm_phase: float = 0.0,
+    warm_intensity: float = 0.0,
+    warm_alpha: float = 0.0,
+    marble_warm_blend: float = 0.0,
 ) -> Image.Image:
     if not enabled or marble_visibility <= 0 or alpha <= 0 or intensity <= 0:
         return frame
@@ -353,12 +567,347 @@ def apply_marble_transition_overlay(
     silver = _color_array(color)
     cool_shadow = _color_array((72, 88, 102))
     rgb = cool_shadow * (1.0 - thread[..., None]) + silver * thread[..., None]
+    if enable_warm_accents and marble_warm_blend > 0 and warm_phase > 0:
+        warm_selector = np.clip((marble - 0.72) / 0.28, 0.0, 1.0) * np.clip(thread * 1.35, 0.0, 1.0)
+        warm_rgb = _warm_rgb_from_palette(marble, warm_palette)
+        warm_mix = np.clip(
+            warm_selector * warm_phase * warm_intensity * warm_alpha * marble_warm_blend,
+            0.0,
+            0.22,
+        )
+        rgb = rgb * (1.0 - warm_mix[..., None]) + warm_rgb * warm_mix[..., None]
     overlay = Image.fromarray(
         np.dstack([np.clip(rgb * intensity, 0, 255), overlay_alpha[..., None] * 255.0]).astype(np.uint8),
         "RGBA",
     )
     base.alpha_composite(overlay)
     return base.convert("RGB")
+
+
+def _edge_from_alpha(alpha: np.ndarray) -> np.ndarray:
+    left = np.roll(alpha, 1, axis=1)
+    right = np.roll(alpha, -1, axis=1)
+    up = np.roll(alpha, 1, axis=0)
+    down = np.roll(alpha, -1, axis=0)
+    return np.clip(
+        np.abs(alpha - left) + np.abs(alpha - right) + np.abs(alpha - up) + np.abs(alpha - down),
+        0.0,
+        1.0,
+    )
+
+
+def _fracture_pattern(
+    size: tuple[int, int],
+    t: float,
+    scale: float,
+    line_thickness: float,
+    animation_speed: float,
+) -> tuple[np.ndarray, np.ndarray, RenderGrid]:
+    width, height = size
+    grid = _render_grid(height, width)
+    x = grid.xx.astype(np.float32)
+    y = grid.yy.astype(np.float32)
+
+    speed = t * animation_speed
+    scale = max(0.015, scale)
+    thickness = max(0.45, line_thickness)
+    softness = thickness / 7.5
+
+    warp = (
+        0.78 * np.sin((x * 0.027 + y * 0.018) + speed * 4.2)
+        + 0.52 * np.sin((x * 0.041 - y * 0.022) - speed * 3.4 + 1.7)
+    )
+    coord_a = x * scale + y * scale * 0.44 + warp * 0.92 + speed * 7.2
+    coord_b = x * scale * -0.58 + y * scale * 0.96 - warp * 0.48 - speed * 5.1
+    coord_c = x * scale * 1.28 - y * scale * 0.30 + warp * 0.36 + speed * 3.7
+
+    branch_gate_a = 0.55 + 0.45 * np.sin(y * scale * 2.5 - x * scale * 0.32 + speed * 5.0)
+    branch_gate_b = 0.55 + 0.45 * np.sin(x * scale * 2.0 + y * scale * 0.65 - speed * 4.0 + 2.1)
+    branch_gate_c = 0.55 + 0.45 * np.sin((x + y) * scale * 1.1 + speed * 3.5 + 0.8)
+
+    line_a = np.exp(-((np.abs(np.sin(coord_a)) / softness) ** 2)) * np.clip(branch_gate_a, 0.18, 1.0)
+    line_b = np.exp(-((np.abs(np.sin(coord_b)) / (softness * 0.82)) ** 2)) * np.clip(branch_gate_b - 0.08, 0.0, 1.0)
+    line_c = np.exp(-((np.abs(np.sin(coord_c)) / (softness * 0.66)) ** 2)) * np.clip(branch_gate_c - 0.22, 0.0, 1.0)
+
+    # A coarse cellular component keeps the lines readable at 128x128 and stops
+    # the pattern from looking like only parallel water streaks.
+    cell_x = np.abs(np.sin(x * scale * 0.72 + warp * 0.35 + speed * 2.3))
+    cell_y = np.abs(np.sin(y * scale * 0.80 - warp * 0.28 - speed * 1.9))
+    cellular = np.exp(-(((cell_x + cell_y) - 0.34) ** 2) / max(0.012, softness * 0.12))
+
+    fracture = np.clip(line_a * 0.78 + line_b * 0.62 + line_c * 0.36 + cellular * 0.32, 0.0, 1.0)
+    color_field = np.clip(0.5 + 0.5 * np.sin(coord_a * 1.4 - coord_b * 0.8 + warp + speed * 5.0), 0.0, 1.0)
+    return fracture.astype(np.float32), color_field.astype(np.float32), grid
+
+
+def _fracture_rgb_from_palette(
+    color_field: np.ndarray,
+    palette: tuple[Color, ...],
+) -> np.ndarray:
+    colors = tuple(palette) or (
+        (78, 245, 255),
+        (34, 118, 255),
+        (126, 92, 255),
+        (226, 70, 216),
+        (232, 238, 244),
+    )
+    cyan = _color_array(colors[0])
+    blue = _color_array(colors[min(1, len(colors) - 1)])
+    violet = _color_array(colors[min(2, len(colors) - 1)])
+    magenta = _color_array(colors[min(3, len(colors) - 1)])
+    silver = _color_array(colors[min(4, len(colors) - 1)])
+
+    f = color_field[..., None]
+    rgb = cyan * (1.0 - np.clip(f * 1.7, 0.0, 1.0))
+    rgb += blue * np.clip(1.0 - np.abs(color_field[..., None] - 0.36) * 3.0, 0.0, 1.0) * 0.82
+    rgb += violet * np.clip(1.0 - np.abs(color_field[..., None] - 0.68) * 3.2, 0.0, 1.0) * 0.70
+    rgb += magenta * np.clip(1.0 - np.abs(color_field[..., None] - 0.84) * 8.0, 0.0, 1.0) * 0.28
+    rgb += silver * np.clip(1.0 - np.abs(color_field[..., None] - 0.52) * 5.5, 0.0, 1.0) * 0.48
+    return np.clip(rgb, 0, 255)
+
+
+def _warm_rgb_from_palette(color_field: np.ndarray, palette: tuple[Color, ...]) -> np.ndarray:
+    colors = tuple(palette) or (
+        (255, 178, 64),
+        (255, 216, 96),
+        (255, 126, 58),
+        (255, 92, 112),
+    )
+    amber = _color_array(colors[0])
+    gold = _color_array(colors[min(1, len(colors) - 1)])
+    orange = _color_array(colors[min(2, len(colors) - 1)])
+    coral = _color_array(colors[min(3, len(colors) - 1)])
+
+    f = color_field[..., None]
+    rgb = amber * np.clip(1.0 - np.abs(f - 0.30) * 3.8, 0.0, 1.0)
+    rgb += gold * np.clip(1.0 - np.abs(f - 0.52) * 4.6, 0.0, 1.0) * 0.82
+    rgb += orange * np.clip(1.0 - np.abs(f - 0.72) * 4.2, 0.0, 1.0) * 0.72
+    rgb += coral * np.clip(1.0 - np.abs(f - 0.88) * 7.0, 0.0, 1.0) * 0.42
+    return np.clip(rgb, 0, 255)
+
+
+def _chromatic_code_field(
+    size: tuple[int, int],
+    t: float,
+    scale: float,
+    cell_scale: float,
+    drift_speed: float,
+    warp_strength: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, RenderGrid]:
+    width, height = size
+    grid = _render_grid(height, width)
+    x = grid.xx.astype(np.float32)
+    y = grid.yy.astype(np.float32)
+    drift = t * drift_speed
+
+    warp = warp_strength * (
+        0.48 * np.sin(y * scale * 1.8 + drift * 6.0)
+        + 0.34 * np.sin((x + y) * scale * 1.1 - drift * 4.8 + 1.4)
+        + 0.18 * np.sin((x - y) * scale * 0.9 + drift * 3.1 + 2.2)
+    )
+    flow = (
+        0.38 * np.sin(x * scale + y * scale * 0.62 + warp + drift * 7.2)
+        + 0.32 * np.sin(x * scale * -0.56 + y * scale * 1.12 - warp * 0.62 - drift * 5.4)
+        + 0.30 * np.sin((x + y) * scale * 0.45 + warp * 0.44 + drift * 3.6)
+    )
+    color_field = np.clip(0.5 + flow * 0.5, 0.0, 1.0)
+
+    cell_a = np.sin(x * cell_scale + warp * 0.52 + drift * 4.2)
+    cell_b = np.sin(y * cell_scale * 0.86 - warp * 0.36 - drift * 3.1 + 1.2)
+    cell_c = np.sin((x - y) * cell_scale * 0.48 + warp * 0.24 + drift * 2.4)
+    cell_value = np.clip(0.5 + 0.30 * cell_a + 0.24 * cell_b + 0.18 * cell_c + 0.22 * flow, 0.0, 1.0)
+
+    broad_regions = _smoothstep_array(np.clip((cell_value - 0.24) / 0.62, 0.0, 1.0))
+    boundary = (
+        np.exp(-((np.abs(cell_a) / 0.22) ** 2)) * 0.44
+        + np.exp(-((np.abs(cell_b) / 0.20) ** 2)) * 0.36
+        + np.exp(-((np.abs(cell_c) / 0.18) ** 2)) * 0.24
+    )
+    boundary *= 0.65 + 0.35 * _smoothstep_array(color_field)
+    return broad_regions.astype(np.float32), np.clip(boundary, 0.0, 1.0).astype(np.float32), color_field.astype(np.float32), grid
+
+
+def _chromatic_rgb_from_palette(color_field: np.ndarray, palette: tuple[Color, ...]) -> np.ndarray:
+    colors = tuple(palette) or (
+        (44, 235, 255),
+        (22, 104, 255),
+        (118, 80, 255),
+        (224, 232, 240),
+        (208, 64, 216),
+    )
+    cyan = _color_array(colors[0])
+    blue = _color_array(colors[min(1, len(colors) - 1)])
+    violet = _color_array(colors[min(2, len(colors) - 1)])
+    silver = _color_array(colors[min(3, len(colors) - 1)])
+    magenta = _color_array(colors[min(4, len(colors) - 1)])
+
+    f = color_field[..., None]
+    rgb = cyan * np.clip(1.0 - np.abs(f - 0.18) * 4.2, 0.0, 1.0)
+    rgb += blue * np.clip(1.0 - np.abs(f - 0.42) * 3.4, 0.0, 1.0) * 0.92
+    rgb += violet * np.clip(1.0 - np.abs(f - 0.66) * 3.2, 0.0, 1.0) * 0.82
+    rgb += silver * np.clip(1.0 - np.abs(f - 0.54) * 5.8, 0.0, 1.0) * 0.50
+    rgb += magenta * np.clip(1.0 - np.abs(f - 0.86) * 8.5, 0.0, 1.0) * 0.28
+    return np.clip(rgb, 0, 255)
+
+
+def apply_chromatic_code_marble_overlay(
+    frame: Image.Image,
+    butterfly_alpha: Image.Image,
+    t: float,
+    enabled: bool,
+    phase_strength: float,
+    attraction: float,
+    intensity: float,
+    alpha: float,
+    scale: float,
+    cell_scale: float,
+    drift_speed: float,
+    warp_strength: float,
+    color_palette: tuple[Color, ...],
+    warm_palette: tuple[Color, ...],
+    warm_accent_blend: float,
+    edge_blend: float,
+    attraction_to_butterfly: float,
+    enable_warm_accents: bool,
+) -> Image.Image:
+    if not enabled or phase_strength <= 0 or intensity <= 0 or alpha <= 0:
+        return frame
+
+    base = frame.convert("RGB")
+    base_rgb = np.asarray(base).astype(np.float32)
+    regions, boundary, color_field, grid = _chromatic_code_field(
+        base.size,
+        t=t,
+        scale=scale,
+        cell_scale=cell_scale,
+        drift_speed=drift_speed,
+        warp_strength=warp_strength,
+    )
+    butterfly = np.asarray(butterfly_alpha.resize(base.size).convert("L")).astype(np.float32) / 255.0
+    butterfly_edge = _edge_from_alpha(butterfly)
+    cx = np.abs(grid.u - 0.5)
+    cy = np.abs(grid.v - 0.52)
+    central_pool = _smoothstep_array(np.clip(1.0 - 1.34 * cx - 0.76 * cy, 0.0, 1.0))
+
+    pull = np.clip(attraction * attraction_to_butterfly, 0.0, 1.0)
+    mask = np.clip(
+        central_pool * (1.0 - pull) * 0.92
+        + butterfly * pull
+        + butterfly_edge * edge_blend * (0.35 + 0.65 * pull),
+        0.0,
+        1.0,
+    )
+
+    color_rgb = _chromatic_rgb_from_palette(color_field, color_palette)
+    if enable_warm_accents and warm_accent_blend > 0:
+        warm_selector = np.clip((color_field - 0.70) / 0.30, 0.0, 1.0)
+        warm_selector *= 0.45 + 0.55 * boundary
+        warm_rgb = _warm_rgb_from_palette(color_field, warm_palette)
+        warm_mix = np.clip(warm_selector * warm_accent_blend, 0.0, 0.26)
+        color_rgb = color_rgb * (1.0 - warm_mix[..., None]) + warm_rgb * warm_mix[..., None]
+
+    region_alpha = np.clip((regions * 0.76 + boundary * edge_blend) * mask * phase_strength * alpha, 0.0, 0.58)
+    screen = 255.0 - (255.0 - base_rgb) * (255.0 - color_rgb * intensity) / 255.0
+    blended = base_rgb * (1.0 - region_alpha[..., None]) + screen * region_alpha[..., None]
+    return Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8), "RGB")
+
+
+def apply_prism_fracture_overlay(
+    frame: Image.Image,
+    butterfly_alpha: Image.Image,
+    t: float,
+    enabled: bool,
+    fracture_visibility: float,
+    fracture_emergence: float,
+    fracture_dissolution: float,
+    intensity: float,
+    alpha: float,
+    line_thickness: float,
+    scale: float,
+    color_palette: tuple[Color, ...],
+    emergence_boost: float,
+    dissolution_boost: float,
+    visible_decay: float,
+    attraction_to_butterfly: float,
+    animation_speed: float,
+    blend_mode: str,
+    edge_bias: float,
+    enable_warm_accents: bool = False,
+    warm_palette: tuple[Color, ...] = (),
+    warm_intensity: float = 0.0,
+    warm_alpha: float = 0.0,
+    fracture_warm_blend: float = 0.0,
+    warm_in_emergence: float = 1.0,
+    warm_in_visible: float = 0.1,
+    warm_in_dissolution: float = 1.0,
+) -> Image.Image:
+    if not enabled or fracture_visibility <= 0 or alpha <= 0 or intensity <= 0:
+        return frame
+
+    base = frame.convert("RGBA")
+    base_rgb = np.asarray(base.convert("RGB")).astype(np.float32)
+    fracture, color_field, grid = _fracture_pattern(
+        base.size,
+        t=t,
+        scale=scale,
+        line_thickness=line_thickness,
+        animation_speed=animation_speed,
+    )
+
+    butterfly = np.asarray(butterfly_alpha.resize(base.size).convert("L")).astype(np.float32) / 255.0
+    butterfly_edge = _edge_from_alpha(butterfly)
+    cx = np.abs(grid.u - 0.5)
+    cy = np.abs(grid.v - 0.52)
+    central_pool = np.clip(1.0 - 1.42 * cx - 0.78 * cy, 0.0, 1.0)
+
+    attraction = np.clip(attraction_to_butterfly, 0.0, 1.0)
+    phase_boost = (
+        1.0
+        + emergence_boost * np.clip(fracture_emergence, 0.0, 1.0)
+        + dissolution_boost * np.clip(fracture_dissolution, 0.0, 1.0)
+    )
+    visible_rest = max(0.0, visible_decay) * butterfly * (1.0 - max(fracture_emergence, fracture_dissolution))
+    silhouette_bias = np.clip(
+        central_pool * (1.0 - attraction) * 0.75
+        + butterfly * attraction * 0.80
+        + butterfly_edge * edge_bias
+        + visible_rest,
+        0.0,
+        1.0,
+    )
+    mask = np.clip(silhouette_bias * fracture_visibility * phase_boost, 0.0, 1.0)
+    overlay_alpha = np.clip(fracture * mask * alpha, 0.0, 0.72)
+    rgb = _fracture_rgb_from_palette(color_field, color_palette)
+    if enable_warm_accents and fracture_warm_blend > 0 and warm_intensity > 0 and warm_alpha > 0:
+        transition_warm = (
+            np.clip(fracture_emergence, 0.0, 1.0) * warm_in_emergence
+            + np.clip(fracture_dissolution, 0.0, 1.0) * warm_in_dissolution
+        )
+        visible_warm = max(0.0, 1.0 - max(fracture_emergence, fracture_dissolution)) * warm_in_visible * fracture_visibility
+        warm_phase = np.clip(transition_warm + visible_warm, 0.0, 1.0)
+        warm_selector = np.clip((color_field - 0.64) / 0.36, 0.0, 1.0)
+        warm_selector *= 0.55 + 0.45 * np.sin(grid.xx * scale * 2.4 - grid.yy * scale * 1.1 + t * animation_speed * 7.0)
+        warm_selector = np.clip(warm_selector, 0.0, 1.0)
+        warm_rgb = _warm_rgb_from_palette(color_field, warm_palette)
+        warm_mix = np.clip(
+            warm_selector * warm_phase * warm_intensity * warm_alpha * fracture_warm_blend,
+            0.0,
+            0.36,
+        )
+        rgb = rgb * (1.0 - warm_mix[..., None]) + warm_rgb * warm_mix[..., None]
+    rgb *= intensity
+
+    mode = blend_mode.lower()
+    if mode == "add":
+        blended = np.clip(base_rgb + rgb * overlay_alpha[..., None], 0, 255)
+    elif mode == "lighten":
+        blended = np.maximum(base_rgb, rgb)
+        blended = base_rgb * (1.0 - overlay_alpha[..., None]) + blended * overlay_alpha[..., None]
+    else:
+        screen = 255.0 - (255.0 - base_rgb) * (255.0 - rgb) / 255.0
+        blended = base_rgb * (1.0 - overlay_alpha[..., None]) + screen * overlay_alpha[..., None]
+
+    return Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8), "RGB")
 
 
 def apply_front_water_ripple_overlay(
@@ -419,6 +968,13 @@ def alpha_composite_on_background(
     background_noise_strength: float = 0.0,
     background_water_ambience: float = 0.0,
     t: float = 0.0,
+    background_stone_color: Color = (7, 9, 11),
+    background_moss_color: Color = (18, 54, 34),
+    background_sky_reflection_color: Color = (128, 188, 210),
+    moss_intensity: float = 0.0,
+    stone_texture_intensity: float = 0.0,
+    sky_reflection_intensity: float = 0.0,
+    japanese_garden_bg_blend: float = 0.0,
 ) -> Image.Image:
     butterfly_luminance = _average_butterfly_luminance(frame)
     bg = _soft_blue_background(
@@ -428,6 +984,13 @@ def alpha_composite_on_background(
         max_background_brightness_ratio,
         max(background_noise_strength, background_water_ambience),
         t,
+        stone_color=background_stone_color,
+        moss_color=background_moss_color,
+        sky_reflection_color=background_sky_reflection_color,
+        moss_intensity=moss_intensity,
+        stone_texture_intensity=stone_texture_intensity,
+        sky_reflection_intensity=sky_reflection_intensity,
+        japanese_garden_bg_blend=japanese_garden_bg_blend,
     )
     bg.alpha_composite(frame)
     return bg.convert("RGB")
@@ -763,6 +1326,13 @@ def render_frame(
     background: tuple[int, int, int] = (0, 0, 0),
     max_background_brightness_ratio: float = 0.15,
     background_noise_strength: float = 0.0,
+    background_stone_color: Color = (7, 9, 11),
+    background_moss_color: Color = (18, 54, 34),
+    background_sky_reflection_color: Color = (128, 188, 210),
+    moss_intensity: float = 0.0,
+    stone_texture_intensity: float = 0.0,
+    sky_reflection_intensity: float = 0.0,
+    japanese_garden_bg_blend: float = 0.0,
     enable_water_ripple_overlay: bool = False,
     water_ripple_speed: float = 0.42,
     water_ripple_scale: float = 5.8,
@@ -795,6 +1365,21 @@ def render_frame(
     emergence_threshold_softness: float = 0.22,
     emergence_edge_first: float = 0.32,
     dissolution_water_blend: float = 0.70,
+    enable_mercury_phase: bool = False,
+    mercury_visibility: float = 0.0,
+    mercury_to_marble: float = 0.0,
+    marble_to_mercury: float = 0.0,
+    mercury_base_color: Color = (122, 132, 138),
+    mercury_highlight_color: Color = (238, 244, 246),
+    mercury_shadow_color: Color = (14, 17, 20),
+    mercury_reflection_color: Color = (126, 170, 190),
+    mercury_intensity: float = 0.82,
+    mercury_alpha: float = 0.58,
+    mercury_smoothness: float = 0.78,
+    mercury_flow_speed: float = 0.13,
+    mercury_distortion_strength: float = 1.15,
+    mercury_specular_strength: float = 0.72,
+    mercury_to_marble_blend: float = 0.74,
     enable_marble_transition: bool = False,
     marble_visibility: float = 0.0,
     marble_to_butterfly: float = 0.0,
@@ -812,6 +1397,66 @@ def render_frame(
     marble_edge_reveal: float = 0.42,
     butterfly_to_marble_dissolve: float = 0.78,
     marble_fade_out: float = 0.92,
+    enable_fracture_layer: bool = False,
+    fracture_visibility: float = 0.0,
+    fracture_emergence: float = 0.0,
+    fracture_dissolution: float = 0.0,
+    fracture_intensity: float = 0.72,
+    fracture_alpha: float = 0.42,
+    fracture_line_thickness: float = 1.45,
+    fracture_scale: float = 0.082,
+    fracture_color_palette: tuple[Color, ...] = (
+        (78, 245, 255),
+        (34, 118, 255),
+        (126, 92, 255),
+        (226, 70, 216),
+        (232, 238, 244),
+    ),
+    fracture_emergence_boost: float = 0.92,
+    fracture_dissolution_boost: float = 0.86,
+    fracture_visible_decay: float = 0.16,
+    fracture_attraction_to_butterfly: float = 0.82,
+    fracture_animation_speed: float = 0.22,
+    fracture_blend_mode: str = "screen",
+    fracture_edge_bias: float = 0.66,
+    enable_chromatic_code_layer: bool = False,
+    chromatic_mercury_to_marble: float = 0.0,
+    chromatic_marble_birth: float = 0.0,
+    chromatic_emergence: float = 0.0,
+    chromatic_visible: float = 0.0,
+    chromatic_dissolution: float = 0.0,
+    chromatic_attraction: float = 0.0,
+    chromatic_code_intensity: float = 0.58,
+    chromatic_code_alpha: float = 0.34,
+    chromatic_code_scale: float = 0.045,
+    chromatic_code_cell_scale: float = 0.095,
+    chromatic_code_drift_speed: float = 0.11,
+    chromatic_code_warp_strength: float = 1.25,
+    chromatic_code_color_palette: tuple[Color, ...] = (
+        (44, 235, 255),
+        (22, 104, 255),
+        (118, 80, 255),
+        (224, 232, 240),
+        (208, 64, 216),
+    ),
+    chromatic_code_warm_accent_blend: float = 0.18,
+    chromatic_code_edge_blend: float = 0.32,
+    chromatic_code_attraction_to_butterfly: float = 0.72,
+    chromatic_code_in_mercury_to_marble: float = 0.54,
+    chromatic_code_in_marble_birth: float = 0.58,
+    chromatic_code_in_emergence: float = 0.70,
+    chromatic_code_in_visible: float = 0.08,
+    chromatic_code_in_dissolution: float = 0.68,
+    enable_warm_accents: bool = False,
+    warm_accent_palette: tuple[Color, ...] = (),
+    warm_accent_intensity: float = 0.52,
+    warm_accent_alpha: float = 0.34,
+    fracture_warm_blend: float = 0.30,
+    marble_warm_blend: float = 0.075,
+    wing_warm_highlight_blend: float = 0.035,
+    warm_accent_in_emergence: float = 1.0,
+    warm_accent_in_visible: float = 0.10,
+    warm_accent_in_dissolution: float = 0.92,
     wing_color_mode: str = "source",
     wing_palette: Palette = ((4, 18, 74), (0, 92, 190), (42, 230, 255)),
     recolor_strength: float = 0.9,
@@ -918,6 +1563,23 @@ def render_frame(
         dissolution_water_blend=dissolution_water_blend,
         ripple_color=water_ripple_color,
     )
+    warm_transition_phase = np.clip(
+        fracture_emergence * warm_accent_in_emergence
+        + fracture_dissolution * warm_accent_in_dissolution
+        + max(0.0, 1.0 - max(fracture_emergence, fracture_dissolution)) * fracture_visibility * warm_accent_in_visible,
+        0.0,
+        1.0,
+    )
+    src = apply_warm_wing_accent(
+        src,
+        t=t,
+        enabled=enable_warm_accents,
+        warm_phase=warm_transition_phase,
+        warm_palette=warm_accent_palette,
+        warm_intensity=warm_accent_intensity,
+        warm_alpha=warm_accent_alpha,
+        wing_warm_highlight_blend=wing_warm_highlight_blend,
+    )
     butterfly_alpha = src.getchannel("A")
 
     frame = alpha_composite_on_background(
@@ -927,6 +1589,32 @@ def render_frame(
         background_noise_strength=background_noise_strength,
         background_water_ambience=background_water_ambience,
         t=t,
+        background_stone_color=background_stone_color,
+        background_moss_color=background_moss_color,
+        background_sky_reflection_color=background_sky_reflection_color,
+        moss_intensity=moss_intensity,
+        stone_texture_intensity=stone_texture_intensity,
+        sky_reflection_intensity=sky_reflection_intensity,
+        japanese_garden_bg_blend=japanese_garden_bg_blend,
+    )
+    frame = apply_mercury_mirror_overlay(
+        frame,
+        t=t,
+        enabled=enable_mercury_phase,
+        mercury_visibility=mercury_visibility,
+        mercury_to_marble=mercury_to_marble,
+        marble_to_mercury=marble_to_mercury,
+        base_color=mercury_base_color,
+        highlight_color=mercury_highlight_color,
+        shadow_color=mercury_shadow_color,
+        reflection_color=mercury_reflection_color,
+        intensity=mercury_intensity,
+        alpha=mercury_alpha,
+        smoothness=mercury_smoothness,
+        flow_speed=mercury_flow_speed,
+        distortion_strength=mercury_distortion_strength,
+        specular_strength=mercury_specular_strength,
+        mercury_to_marble_blend=mercury_to_marble_blend,
     )
     frame = apply_marble_transition_overlay(
         frame,
@@ -949,6 +1637,70 @@ def render_frame(
         edge_reveal=marble_edge_reveal,
         dissolve_strength=butterfly_to_marble_dissolve,
         fade_out=marble_fade_out,
+        enable_warm_accents=enable_warm_accents,
+        warm_palette=warm_accent_palette,
+        warm_phase=warm_transition_phase,
+        warm_intensity=warm_accent_intensity,
+        warm_alpha=warm_accent_alpha,
+        marble_warm_blend=marble_warm_blend,
+    )
+    chromatic_phase_strength = np.clip(
+        chromatic_mercury_to_marble * chromatic_code_in_mercury_to_marble
+        + chromatic_marble_birth * chromatic_code_in_marble_birth
+        + chromatic_emergence * chromatic_code_in_emergence
+        + chromatic_visible * chromatic_code_in_visible
+        + chromatic_dissolution * chromatic_code_in_dissolution,
+        0.0,
+        1.0,
+    )
+    frame = apply_chromatic_code_marble_overlay(
+        frame,
+        butterfly_alpha=butterfly_alpha,
+        t=t,
+        enabled=enable_chromatic_code_layer,
+        phase_strength=chromatic_phase_strength,
+        attraction=chromatic_attraction,
+        intensity=chromatic_code_intensity,
+        alpha=chromatic_code_alpha,
+        scale=chromatic_code_scale,
+        cell_scale=chromatic_code_cell_scale,
+        drift_speed=chromatic_code_drift_speed,
+        warp_strength=chromatic_code_warp_strength,
+        color_palette=chromatic_code_color_palette,
+        warm_palette=warm_accent_palette,
+        warm_accent_blend=chromatic_code_warm_accent_blend,
+        edge_blend=chromatic_code_edge_blend,
+        attraction_to_butterfly=chromatic_code_attraction_to_butterfly,
+        enable_warm_accents=enable_warm_accents,
+    )
+    frame = apply_prism_fracture_overlay(
+        frame,
+        butterfly_alpha=butterfly_alpha,
+        t=t,
+        enabled=enable_fracture_layer,
+        fracture_visibility=fracture_visibility,
+        fracture_emergence=fracture_emergence,
+        fracture_dissolution=fracture_dissolution,
+        intensity=fracture_intensity,
+        alpha=fracture_alpha,
+        line_thickness=fracture_line_thickness,
+        scale=fracture_scale,
+        color_palette=fracture_color_palette,
+        emergence_boost=fracture_emergence_boost,
+        dissolution_boost=fracture_dissolution_boost,
+        visible_decay=fracture_visible_decay,
+        attraction_to_butterfly=fracture_attraction_to_butterfly,
+        animation_speed=fracture_animation_speed,
+        blend_mode=fracture_blend_mode,
+        edge_bias=fracture_edge_bias,
+        enable_warm_accents=enable_warm_accents,
+        warm_palette=warm_accent_palette,
+        warm_intensity=warm_accent_intensity,
+        warm_alpha=warm_accent_alpha,
+        fracture_warm_blend=fracture_warm_blend,
+        warm_in_emergence=warm_accent_in_emergence,
+        warm_in_visible=warm_accent_in_visible,
+        warm_in_dissolution=warm_accent_in_dissolution,
     )
     return apply_front_water_ripple_overlay(
         frame,
