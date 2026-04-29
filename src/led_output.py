@@ -10,8 +10,10 @@ def _make_options() -> RGBMatrixOptions:
     options.chain_length             = 4
     options.parallel                 = 1
     options.pixel_mapper_config      = ''
-    options.gpio_slowdown            = 3
+    options.gpio_slowdown            = 4
     options.disable_hardware_pulsing = True
+    options.pwm_bits                 = 11
+    options.pwm_dither_bits          = 2
     options.brightness               = 80
     return options
 

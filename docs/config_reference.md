@@ -230,6 +230,7 @@
 | `PRISM_FLASH_WIDTH` | 光帯の幅 | 大きいほど広い帯で光る |
 | `PRISM_FLASH_REFRACTION_BOOST` | 分光ブースト | 大きいほどフラッシュ時にクラック/色面が強く分光する |
 | `PRISM_FLASH_FADE_SPEED` | フラッシュ帯の揺れ | 大きいほど光帯位置の変化が速くなる |
+| `PRISM_LAYER_FRONTMOST` | プリズム層の合成順 | `True` で水面より手前に出て、割れた液晶感が強くなる |
 
 ## Butterfly Color / Shader
 

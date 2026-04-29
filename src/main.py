@@ -184,6 +184,7 @@ def main() -> None:
                 prism_flash_width=CONFIG.PRISM_FLASH_WIDTH,
                 prism_flash_refraction_boost=CONFIG.PRISM_FLASH_REFRACTION_BOOST,
                 prism_flash_fade_speed=CONFIG.PRISM_FLASH_FADE_SPEED,
+                prism_layer_frontmost=CONFIG.PRISM_LAYER_FRONTMOST,
                 wing_color_mode=CONFIG.wing_color_mode,
                 wing_palette=(
                     CONFIG.wing_gradient_dark,

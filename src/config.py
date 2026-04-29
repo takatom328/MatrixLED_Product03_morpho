@@ -58,8 +58,8 @@ class Config:
     WATER_RIPPLE_PRESET: str = "visibility_check"
     WATER_RIPPLE_SPEED: float = 0.16
     WATER_RIPPLE_SCALE: float = 0.04
-    WATER_RIPPLE_INTENSITY: float = 0.50
-    WATER_RIPPLE_ALPHA: float = 0.38
+    WATER_RIPPLE_INTENSITY: float = 0.42
+    WATER_RIPPLE_ALPHA: float = 0.30
     WATER_RIPPLE_LINE_THICKNESS: float = 2.2
     WATER_RIPPLE_COLOR: tuple[int, int, int] = (210, 220, 230)
     WATER_RIPPLE_SECONDARY_SPEED: float = 0.07
@@ -77,15 +77,15 @@ class Config:
     FLAP_RESPONSE_SMOOTHING: float = 0.12
     FLAP_RESPONSE_DECAY: float = 0.90
     FLAP_RESPONSE_DELAY_SEC: float = 0.15
-    LOOP_TOTAL_DURATION_SEC: float = 30.0
+    LOOP_TOTAL_DURATION_SEC: float = 55.0
     PHASE_WATER_ONLY_RATIO: float = 0.12
     PHASE_MERCURY_RATIO: float = 0.12
     PHASE_MERCURY_TO_MARBLE_RATIO: float = 0.20
-    PHASE_MARBLE_BIRTH_RATIO: float = 0.11
-    PHASE_MARBLE_TO_BUTTERFLY_RATIO: float = 0.10
-    PHASE_VISIBLE_RATIO: float = 0.10
+    PHASE_MARBLE_BIRTH_RATIO: float = 0.20
+    PHASE_MARBLE_TO_BUTTERFLY_RATIO: float = 0.25
+    PHASE_VISIBLE_RATIO: float = 0.20
     PHASE_BUTTERFLY_TO_MARBLE_RATIO: float = 0.23
-    PHASE_MARBLE_FADE_RATIO: float = 0.10
+    PHASE_MARBLE_FADE_RATIO: float = 0.20
     PHASE_EMERGENCE_RATIO: float = 0.22  # Legacy alias kept for older scripts.
     PHASE_DISSOLUTION_RATIO: float = 0.20  # Legacy alias kept for older scripts.
     PHASE_BACK_TO_WATER_RATIO: float = 0.08  # Legacy alias kept for older scripts.
@@ -107,14 +107,14 @@ class Config:
     MERCURY_SMOOTHNESS: float = 0.78
     MERCURY_FLOW_SPEED: float = 0.13
     MERCURY_DISTORTION_STRENGTH: float = 1.15
-    MERCURY_SPECULAR_STRENGTH: float = 0.72
+    MERCURY_SPECULAR_STRENGTH: float = 0.58
     MERCURY_TO_MARBLE_BLEND: float = 0.74
     ENABLE_MARBLE_TRANSITION: bool = True
     MARBLE_SCALE: float = 0.055
     MARBLE_SPEED: float = 0.18
     MARBLE_WARP_STRENGTH: float = 1.8
     MARBLE_INTENSITY: float = 0.72
-    MARBLE_ALPHA: float = 0.52
+    MARBLE_ALPHA: float = 0.46
     MARBLE_COLOR: tuple[int, int, int] = (214, 220, 224)
     MARBLE_SECONDARY_SCALE: float = 0.095
     MARBLE_SECONDARY_SPEED: float = 0.09
@@ -124,8 +124,8 @@ class Config:
     BUTTERFLY_TO_MARBLE_DISSOLVE: float = 0.78
     MARBLE_FADE_OUT: float = 0.92
     ENABLE_FRACTURE_LAYER: bool = True
-    FRACTURE_INTENSITY: float = 0.72
-    FRACTURE_ALPHA: float = 0.42
+    FRACTURE_INTENSITY: float = 0.90
+    FRACTURE_ALPHA: float = 0.52
     FRACTURE_LINE_THICKNESS: float = 1.45
     FRACTURE_SCALE: float = 0.082
     FRACTURE_COLOR_PALETTE: tuple[tuple[int, int, int], ...] = (
@@ -137,14 +137,14 @@ class Config:
     )
     FRACTURE_EMERGENCE_BOOST: float = 0.92
     FRACTURE_DISSOLUTION_BOOST: float = 0.86
-    FRACTURE_VISIBLE_DECAY: float = 0.16
+    FRACTURE_VISIBLE_DECAY: float = 0.24
     FRACTURE_ATTRACTION_TO_BUTTERFLY: float = 0.82
     FRACTURE_ANIMATION_SPEED: float = 0.22
     FRACTURE_BLEND_MODE: str = "screen"  # "screen", "add", or "lighten".
     FRACTURE_EDGE_BIAS: float = 0.66
     ENABLE_CHROMATIC_CODE_LAYER: bool = True
-    CHROMATIC_CODE_INTENSITY: float = 0.58
-    CHROMATIC_CODE_ALPHA: float = 0.34
+    CHROMATIC_CODE_INTENSITY: float = 0.70
+    CHROMATIC_CODE_ALPHA: float = 0.36
     CHROMATIC_CODE_SCALE: float = 0.045
     CHROMATIC_CODE_CELL_SCALE: float = 0.095
     CHROMATIC_CODE_DRIFT_SPEED: float = 0.11
@@ -161,9 +161,9 @@ class Config:
     CHROMATIC_CODE_ATTRACTION_TO_BUTTERFLY: float = 0.72
     CHROMATIC_CODE_IN_MERCURY_TO_MARBLE: float = 0.54
     CHROMATIC_CODE_IN_MARBLE_BIRTH: float = 0.58
-    CHROMATIC_CODE_IN_EMERGENCE: float = 0.70
-    CHROMATIC_CODE_IN_VISIBLE: float = 0.08
-    CHROMATIC_CODE_IN_DISSOLUTION: float = 0.68
+    CHROMATIC_CODE_IN_EMERGENCE: float = 0.85
+    CHROMATIC_CODE_IN_VISIBLE: float = 0.26
+    CHROMATIC_CODE_IN_DISSOLUTION: float = 0.85
     ENABLE_WARM_ACCENTS: bool = True
     WARM_ACCENT_PALETTE: tuple[tuple[int, int, int], ...] = (
         (255, 178, 64),   # amber
@@ -171,10 +171,10 @@ class Config:
         (255, 126, 58),   # orange
         (255, 92, 112),   # coral
     )
-    WARM_ACCENT_INTENSITY: float = 0.52
-    WARM_ACCENT_ALPHA: float = 0.64
-    FRACTURE_WARM_BLEND: float = 0.60
-    MARBLE_WARM_BLEND: float = 0.45
+    WARM_ACCENT_INTENSITY: float = 0.62
+    WARM_ACCENT_ALPHA: float = 0.74
+    FRACTURE_WARM_BLEND: float = 0.80
+    MARBLE_WARM_BLEND: float = 0.65
     WING_WARM_HIGHLIGHT_BLEND: float = 0.135
     WARM_ACCENT_IN_EMERGENCE: float = 1.00
     WARM_ACCENT_IN_VISIBLE: float = 0.10
@@ -187,12 +187,13 @@ class Config:
     MAGENTA_ACCENT_IN_VISIBLE: float = 0.06
     MAGENTA_ACCENT_IN_TRANSITION: float = 1.00
     ENABLE_PRISM_FLASH: bool = True
-    PRISM_FLASH_INTENSITY: float = 0.72
-    PRISM_FLASH_ALPHA: float = 0.46
+    PRISM_FLASH_INTENSITY: float = 0.58
+    PRISM_FLASH_ALPHA: float = 0.35
     PRISM_FLASH_COLOR: tuple[int, int, int] = (246, 252, 255)
-    PRISM_FLASH_WIDTH: float = 0.18
-    PRISM_FLASH_REFRACTION_BOOST: float = 1.6
+    PRISM_FLASH_WIDTH: float = 0.28
+    PRISM_FLASH_REFRACTION_BOOST: float = 1.3
     PRISM_FLASH_FADE_SPEED: float = 0.86
+    PRISM_LAYER_FRONTMOST: bool = True
     use_shader: bool = True
     wing_color_mode: str = "recolor"  # "source" keeps PNG colors; "recolor" applies the palette below.
     recolor_strength: float = 0.92
