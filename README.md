@@ -60,6 +60,9 @@ Press `q` or `Esc` to quit.
 
 Edit `src/config.py` for the common preview settings:
 
+For a full parameter-by-parameter guide, see
+[`docs/config_reference.md`](docs/config_reference.md).
+
 ```python
 width = 128
 height = 128
@@ -246,6 +249,22 @@ WING_WARM_HIGHLIGHT_BLEND = 0.035
 WARM_ACCENT_IN_EMERGENCE = 1.00
 WARM_ACCENT_IN_VISIBLE = 0.10
 WARM_ACCENT_IN_DISSOLUTION = 0.92
+
+ENABLE_MAGENTA_ACCENT = True
+MAGENTA_ACCENT_COLOR = (255, 24, 235)
+MAGENTA_ACCENT_BOOST = 1.35
+FRACTURE_MAGENTA_BLEND = 0.34
+CHROMATIC_CODE_MAGENTA_BLEND = 0.44
+MAGENTA_ACCENT_IN_VISIBLE = 0.06
+MAGENTA_ACCENT_IN_TRANSITION = 1.00
+
+ENABLE_PRISM_FLASH = True
+PRISM_FLASH_INTENSITY = 0.72
+PRISM_FLASH_ALPHA = 0.36
+PRISM_FLASH_COLOR = (246, 252, 255)
+PRISM_FLASH_WIDTH = 0.18
+PRISM_FLASH_REFRACTION_BOOST = 1.15
+PRISM_FLASH_FADE_SPEED = 0.86
 ```
 
 Loop phases are `garden_stone_ambience`, `mercury_mirror_liquid`,
@@ -319,6 +338,18 @@ tones mostly appear inside the prism-crack layer during
 keeps only a small warm residue so the blue Morpho color stays dominant.
 `MARBLE_WARM_BLEND` and `WING_WARM_HIGHLIGHT_BLEND` are deliberately low:
 raise them only if the 128x128 preview needs a little more color contrast.
+
+Magenta accents are separate from the warm accents so they can be pushed quickly
+without making the whole scene orange. `MAGENTA_ACCENT_BOOST` is the main quick
+knob: raise it to make vivid magenta flash through the prism cracks and
+chromatic code layer during transition phases. `MAGENTA_ACCENT_IN_VISIBLE` is
+kept low so the fully visible blue butterfly stays dominant.
+
+The prism flash layer adds a short, bright incident-light pulse during butterfly
+formation and dissolution. It boosts the fracture/chromatic layers at the same
+moment, so the white flash appears to split into cyan, violet, magenta, and
+silver before fading away. `PRISM_FLASH_REFRACTION_BOOST` controls how strongly
+that flash amplifies the color separation.
 
 Preset reference values are available in `WATER_RIPPLE_PRESETS`:
 
