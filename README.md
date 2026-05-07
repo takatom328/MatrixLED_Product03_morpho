@@ -265,6 +265,38 @@ PRISM_FLASH_COLOR = (246, 252, 255)
 PRISM_FLASH_WIDTH = 0.18
 PRISM_FLASH_REFRACTION_BOOST = 1.15
 PRISM_FLASH_FADE_SPEED = 0.86
+PRISM_LAYER_FRONTMOST = True
+
+ENABLE_SHATTER_TRANSITION = True
+SHATTER_OFFSET_PIXELS = 7.0
+SHATTER_GAP_WIDTH = 2.1
+SHATTER_EDGE_GLOW = 0.38
+SHATTER_PRISM_COLOR_BLEND = 0.84
+SHATTER_HIT_FLASH = 0.92
+SHATTER_JITTER_PIXELS = 1.0
+SHATTER_DARKEN = 0.34
+SHATTER_LEAK_ALPHA = 0.46
+SHATTER_LEAK_INTENSITY = 0.82
+SHATTER_LEAK_SPREAD = 6.8
+SHATTER_CRACK_EROSION = 0.68
+SHATTER_CRACK_SPREAD_PIXELS = 6.0
+SHATTER_ASYMMETRY = 0.82
+SHATTER_BRANCH_SPLIT = 0.62
+SHATTER_UNEVEN_OFFSET = 0.70
+SHATTER_RADIAL_BURST = 0.88
+SHATTER_GLASS_HARDNESS = 0.86
+SHATTER_IMPACT_RING = 0.72
+SHATTER_BEVEL_SHADOW = 0.82
+SHATTER_SPIDERWEB_INTENSITY = 0.92
+SHATTER_WEB_RING_SPACING = 10.5
+SHATTER_WEB_IRREGULARITY = 0.68
+SHATTER_WEB_LOPSIDEDNESS = 0.82
+SHATTER_WEB_MISSING_ARCS = 0.72
+SHATTER_FRAME_EXIT_DRIFT = 2.35
+SHATTER_FRAGMENT_TUMBLE = 1.25
+SHATTER_OUTER_CRACK_THICKNESS = 1.25
+SHATTER_CENTER_MICRO_CRACKS = 1.00
+SHATTER_CRACK_RESIDUE_AFTER_EXIT = 0.04
 ```
 
 Loop phases are `garden_stone_ambience`, `mercury_mirror_liquid`,
@@ -350,6 +382,38 @@ formation and dissolution. It boosts the fracture/chromatic layers at the same
 moment, so the white flash appears to split into cyan, violet, magenta, and
 silver before fading away. `PRISM_FLASH_REFRACTION_BOOST` controls how strongly
 that flash amplifies the color separation.
+
+`PRISM_LAYER_FRONTMOST` changes the composition order. `False` keeps the prism
+layers behind the front water membrane for a softer, submerged look. `True`
+draws the chromatic code layer, fracture cracks, and prism flash after the front
+water membrane, making the image read more like a cracked LCD surface.
+
+The shatter transition is a short impact during `butterfly_to_marble`. It splits
+the final image into four slightly offset pieces, opens dark crack gaps, and lets
+cyan/magenta LCD color leak across the shard surfaces. `SHATTER_HIT_FLASH` is
+the instant "break" flash, while `SHATTER_OFFSET_PIXELS` and
+`SHATTER_GAP_WIDTH` control how physically separated the four LCD-like shards
+feel. `SHATTER_LEAK_*` controls the glowing color bleed from the fragments, and
+`SHATTER_CRACK_EROSION` / `SHATTER_CRACK_SPREAD_PIXELS` make the seam widen and
+break down instead of remaining a clean fixed line. `SHATTER_ASYMMETRY`,
+`SHATTER_BRANCH_SPLIT`, and `SHATTER_UNEVEN_OFFSET` keep the crack center,
+branching, shard size, and shard movement from feeling evenly divided.
+`SHATTER_RADIAL_BURST` changes the crack layout toward an impact-like radial
+burst instead of a grid-like split. `SHATTER_GLASS_HARDNESS` shortens and
+sharpens the cracks, while `SHATTER_IMPACT_RING` and `SHATTER_BEVEL_SHADOW`
+add the small impact scar and dark/silver shard edges that make the surface feel
+more brittle and hard. `SHATTER_SPIDERWEB_INTENSITY`,
+`SHATTER_WEB_RING_SPACING`, and `SHATTER_WEB_IRREGULARITY` add broken ring
+cracks around the impact point so the fracture reads more like spiderweb glass.
+`SHATTER_WEB_LOPSIDEDNESS` and `SHATTER_WEB_MISSING_ARCS` keep those rings from
+becoming clean circles by offsetting the ring radius and removing uneven arc
+segments. `SHATTER_FRAME_EXIT_DRIFT` and `SHATTER_FRAGMENT_TUMBLE` push the
+broken pieces outward after impact, allowing uneven fragments to leave the
+128x128 frame instead of keeping the butterfly neatly centered.
+`SHATTER_OUTER_CRACK_THICKNESS` makes cracks wider as they travel outward, while
+`SHATTER_CENTER_MICRO_CRACKS` adds short, thin impact cracks near the center.
+`SHATTER_CRACK_RESIDUE_AFTER_EXIT` controls how much fixed crack overlay remains
+after fragments drift out of frame.
 
 Preset reference values are available in `WATER_RIPPLE_PRESETS`:
 

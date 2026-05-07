@@ -24,6 +24,7 @@
 | 暖色を増やす | `FRACTURE_WARM_BLEND`, `CHROMATIC_CODE_WARM_ACCENT_BLEND`, `WARM_ACCENT_ALPHA` | amber/gold/coral が増える |
 | マゼンタをさっと強める | `MAGENTA_ACCENT_BOOST`, `FRACTURE_MAGENTA_BLEND`, `CHROMATIC_CODE_MAGENTA_BLEND` | プリズム割れと液晶色面に鮮やかなマゼンタが増える |
 | 瞬間的な分光フラッシュを強める | `PRISM_FLASH_INTENSITY`, `PRISM_FLASH_ALPHA`, `PRISM_FLASH_REFRACTION_BOOST` | 一瞬の強い白光と、その後の色分解感が増える |
+| バリっと画面が割れる感じを強める | `SHATTER_OFFSET_PIXELS`, `SHATTER_GAP_WIDTH`, `SHATTER_EDGE_GLOW` | 4破片のズレ、黒い割れ目、プリズムエッジが強くなる |
 | 蝶の青を強める | `recolor_strength`, `structural_shimmer_strength`, `cyan_highlight_band_strength` | 羽の青・シアン感が強くなる |
 
 ## Display / Paths
@@ -231,6 +232,41 @@
 | `PRISM_FLASH_REFRACTION_BOOST` | 分光ブースト | 大きいほどフラッシュ時にクラック/色面が強く分光する |
 | `PRISM_FLASH_FADE_SPEED` | フラッシュ帯の揺れ | 大きいほど光帯位置の変化が速くなる |
 | `PRISM_LAYER_FRONTMOST` | プリズム層の合成順 | `True` で水面より手前に出て、割れた液晶感が強くなる |
+
+## Shatter Transition
+
+| パラメータ | 役割 | 大きく/変更すると |
+| --- | --- | --- |
+| `ENABLE_SHATTER_TRANSITION` | 4破片割れON/OFF | `False` でバリっと割れる演出を消す |
+| `SHATTER_OFFSET_PIXELS` | 破片のズレ幅 | 大きいほど4つの破片が離れる |
+| `SHATTER_GAP_WIDTH` | 割れ目の太さ | 大きいほど黒い隙間が太くなる |
+| `SHATTER_EDGE_GLOW` | 割れ目の発光 | 大きいほどシアン/マゼンタのエッジが強い |
+| `SHATTER_PRISM_COLOR_BLEND` | 割れ目のプリズム色量 | 大きいほど白ではなく色分解した割れ目になる |
+| `SHATTER_HIT_FLASH` | 割れた瞬間の白光 | 大きいほど「バリ！」の瞬間光が強い |
+| `SHATTER_JITTER_PIXELS` | 瞬間振動 | 大きいほど破片が割れた瞬間に震える |
+| `SHATTER_DARKEN` | 破片隙間の暗さ | 大きいほど割れた後の黒い隙間が目立つ |
+| `SHATTER_LEAK_ALPHA` | 液晶漏れ色面の透明度 | 大きいほど破片側からにじむ発色が濃くなる |
+| `SHATTER_LEAK_INTENSITY` | 液晶漏れ色面の明るさ | 大きいほどシアン/マゼンタ/紫の漏れ光が強い |
+| `SHATTER_LEAK_SPREAD` | 液晶漏れの広がり | 大きいほど割れ線の周囲へ色面が広がる |
+| `SHATTER_CRACK_EROSION` | 割れ目の崩れ具合 | 大きいほど綺麗な線ではなく欠けた境界になる |
+| `SHATTER_CRACK_SPREAD_PIXELS` | 割れ目の拡張幅 | 大きいほど割れ目が時間とともに太く広がる |
+| `SHATTER_ASYMMETRY` | 割れ方の偏り | 大きいほど中心や割れ線がずれて不均一になる |
+| `SHATTER_BRANCH_SPLIT` | 枝割れの出方 | 大きいほど小さい破片や斜めの枝割れが入りやすい |
+| `SHATTER_UNEVEN_OFFSET` | 破片移動量のばらつき | 大きいほど破片ごとのズレ方が不揃いになる |
+| `SHATTER_RADIAL_BURST` | 放射状の割れ感 | 大きいほど衝撃点から外へ走る不均一な割れになる |
+| `SHATTER_GLASS_HARDNESS` | 硬質な割れ感 | 大きいほど波打つ線ではなく短く鋭い亀裂になる |
+| `SHATTER_IMPACT_RING` | 衝撃点の傷 | 大きいほど中心に硬い打撃痕が出る |
+| `SHATTER_BEVEL_SHADOW` | 破片エッジの陰影 | 大きいほど割れた面の影と銀白ハイライトが強くなる |
+| `SHATTER_SPIDERWEB_INTENSITY` | 蜘蛛の巣状の割れ | 大きいほど衝撃点の周囲にリング状の亀裂が増える |
+| `SHATTER_WEB_RING_SPACING` | 蜘蛛の巣リング間隔 | 大きいほどリング亀裂の間隔が広がる |
+| `SHATTER_WEB_IRREGULARITY` | リング亀裂の歪み | 大きいほど完全な円ではなく欠けた不規則な割れになる |
+| `SHATTER_WEB_LOPSIDEDNESS` | リングの偏心 | 大きいほどリングが中心からずれて歪む |
+| `SHATTER_WEB_MISSING_ARCS` | 欠けたリング量 | 大きいほどリングの一部が抜けて不均質になる |
+| `SHATTER_FRAME_EXIT_DRIFT` | 破片の画面外移動 | 大きいほど後半に破片が不均一にフレーム外へ逃げる |
+| `SHATTER_FRAGMENT_TUMBLE` | 破片の回転崩れ | 大きいほど後半に破片ごとの回転差が強くなる |
+| `SHATTER_OUTER_CRACK_THICKNESS` | 外側の割れ目の太さ | 大きいほど中心から離れた割れ目が太くなる |
+| `SHATTER_CENTER_MICRO_CRACKS` | 中心の細かい亀裂 | 大きいほど衝撃点付近に短く細い割れが増える |
+| `SHATTER_CRACK_RESIDUE_AFTER_EXIT` | 破片退出後の割れ残り | 小さいほど破片がフレームアウトする時に固定クラックが消える |
 
 ## Butterfly Color / Shader
 

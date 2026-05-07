@@ -988,6 +988,418 @@ def apply_prism_flash_overlay(
     return Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8), "RGB")
 
 
+def _shift_rgb_and_mask(rgb: np.ndarray, mask: np.ndarray, dx: int, dy: int) -> tuple[np.ndarray, np.ndarray]:
+    h, w = mask.shape
+    shifted_rgb = np.zeros_like(rgb)
+    shifted_mask = np.zeros_like(mask)
+
+    src_x0 = max(0, -dx)
+    src_x1 = min(w, w - dx)
+    src_y0 = max(0, -dy)
+    src_y1 = min(h, h - dy)
+    dst_x0 = max(0, dx)
+    dst_x1 = min(w, w + dx)
+    dst_y0 = max(0, dy)
+    dst_y1 = min(h, h + dy)
+
+    if src_x1 <= src_x0 or src_y1 <= src_y0:
+        return shifted_rgb, shifted_mask
+
+    shifted_rgb[dst_y0:dst_y1, dst_x0:dst_x1] = rgb[src_y0:src_y1, src_x0:src_x1]
+    shifted_mask[dst_y0:dst_y1, dst_x0:dst_x1] = mask[src_y0:src_y1, src_x0:src_x1]
+    return shifted_rgb, shifted_mask
+
+
+def _rotate_shard_rgb_and_mask(
+    rgb: np.ndarray,
+    mask: np.ndarray,
+    angle_degrees: float,
+    center_x: float,
+    center_y: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    alpha = np.clip(mask * 255.0, 0, 255).astype(np.uint8)
+    rgba = np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), alpha])
+    piece = Image.fromarray(rgba, "RGBA")
+    rotated = piece.rotate(
+        angle_degrees,
+        resample=Image.Resampling.BICUBIC,
+        center=(float(center_x), float(center_y)),
+        fillcolor=(0, 0, 0, 0),
+    )
+    rotated_rgba = np.asarray(rotated).astype(np.float32)
+    return rotated_rgba[..., :3], rotated_rgba[..., 3] / 255.0
+
+
+def apply_shatter_transition(
+    frame: Image.Image,
+    t: float,
+    enabled: bool,
+    shatter_hit: float,
+    shatter_amount: float,
+    shatter_decay: float,
+    offset_pixels: float,
+    gap_width: float,
+    edge_glow: float,
+    prism_color_blend: float,
+    hit_flash: float,
+    jitter_pixels: float,
+    darken: float,
+    leak_alpha: float,
+    leak_intensity: float,
+    leak_spread: float,
+    crack_erosion: float,
+    crack_spread_pixels: float,
+    asymmetry: float,
+    branch_split: float,
+    uneven_offset: float,
+    radial_burst: float,
+    glass_hardness: float,
+    impact_ring: float,
+    bevel_shadow: float,
+    spiderweb_intensity: float,
+    web_ring_spacing: float,
+    web_irregularity: float,
+    web_lopsidedness: float,
+    web_missing_arcs: float,
+    frame_exit_drift: float,
+    fragment_tumble: float,
+    outer_crack_thickness: float,
+    center_micro_cracks: float,
+    crack_residue_after_exit: float,
+) -> Image.Image:
+    if not enabled or max(shatter_hit, shatter_amount, shatter_decay) <= 0:
+        return frame
+
+    base = frame.convert("RGB")
+    rgb = np.asarray(base).astype(np.float32)
+    h, w = rgb.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+
+    amount = np.clip(shatter_amount, 0.0, 1.0)
+    hit = np.clip(shatter_hit, 0.0, 1.0)
+    decay = np.clip(shatter_decay, 0.0, 1.0)
+    asym = np.clip(asymmetry, 0.0, 1.0)
+    branch = np.clip(branch_split, 0.0, 1.0)
+    uneven = np.clip(uneven_offset, 0.0, 1.0)
+    radial = np.clip(radial_burst, 0.0, 1.0)
+    hard = np.clip(glass_hardness, 0.0, 1.0)
+    ring_strength = np.clip(impact_ring, 0.0, 1.0)
+    bevel_strength = np.clip(bevel_shadow, 0.0, 1.0)
+    web_strength = np.clip(spiderweb_intensity, 0.0, 1.0)
+    web_irregular = np.clip(web_irregularity, 0.0, 1.0)
+    web_lopsided = np.clip(web_lopsidedness, 0.0, 1.0)
+    web_missing = np.clip(web_missing_arcs, 0.0, 1.0)
+    exit_drift = max(0.0, frame_exit_drift)
+    tumble = max(0.0, fragment_tumble)
+    outer_thickness = max(0.0, outer_crack_thickness)
+    micro_cracks = np.clip(center_micro_cracks, 0.0, 1.0)
+    crack_residue = np.clip(crack_residue_after_exit, 0.0, 1.0)
+
+    center_x = w * (0.45 + 0.075 * asym)
+    center_y = h * (0.57 - 0.095 * asym)
+    rel_x = xx - center_x
+    rel_y = yy - center_y
+    radius = np.sqrt(rel_x * rel_x + rel_y * rel_y)
+    angle = np.arctan2(rel_y, rel_x)
+    angle_warp = angle
+    angle_warp += (1.0 - hard * 0.72) * radial * (
+        0.16 * np.sin(radius * 0.075 + 0.72) + 0.10 * np.sin(radius * 0.15 + 1.4)
+    )
+    angle_warp += asym * (0.05 - 0.025 * hard) * np.sin(angle * 3.0 + radius * 0.045 + 0.8)
+    angle_warp = (angle_warp + math.pi) % math.tau - math.pi
+
+    boundaries = np.array(
+        [-math.pi, -2.74, -1.96, -1.18, -0.33, 0.28, 1.17, 1.92, 2.66, math.pi],
+        dtype=np.float32,
+    )
+    labels = np.digitize(angle_warp, boundaries[1:-1]).astype(np.uint8)
+    labels[(labels == 1) & (radius > w * (0.19 + 0.05 * branch)) & (angle_warp > -1.52)] = 8
+    labels[(labels == 5) & (radius > w * (0.24 - 0.04 * branch)) & (angle_warp < 1.12)] = 9
+    masks = tuple((labels == label).astype(np.float32) for label in range(11))
+
+    jitter = hit * jitter_pixels
+    offsets = (
+        (-1.18 - 0.25 * uneven, -0.20, -1.9, 0.55),
+        (-0.74, -0.88 - 0.32 * uneven, 2.7, 1.45),
+        (0.06 + 0.18 * uneven, -1.22, -3.2, 0.88),
+        (0.86 + 0.52 * uneven, -0.62, 2.1, 1.95),
+        (1.26 + 0.72 * uneven, 0.18, -2.5, 1.18),
+        (0.48, 0.94 + 0.52 * uneven, 3.4, 2.25),
+        (-0.28 - 0.24 * uneven, 1.18 + 0.36 * uneven, -2.2, 0.72),
+        (-0.92 - 0.34 * uneven, 0.54, 1.6, 1.65),
+        (-0.20 + 0.18 * uneven, -1.68 - 0.32 * uneven, 4.1, 2.60),
+        (0.86 + 0.54 * uneven, 1.42 + 0.22 * uneven, -3.7, 0.96),
+        (-1.35 - 0.20 * uneven, -1.06, 2.4, 1.82),
+    )
+    out = rgb * max(0.0, 1.0 - darken * amount)
+    coverage = np.zeros((h, w), dtype=np.float32)
+    late_exit = amount * np.clip((1.0 - decay - 0.12) / 0.88, 0.0, 1.0) ** 1.55
+    shard_drift = amount * (1.0 + 0.35 * (1.0 - decay))
+    displacement = offset_pixels * shard_drift
+
+    for index, (mask, (ox, oy, rotation, exit_weight)) in enumerate(zip(masks, offsets)):
+        tremor_x = math.sin(t * 33.0 + index * 1.7) * jitter
+        tremor_y = math.cos(t * 29.0 + index * 1.3) * jitter
+        exit_boost = 1.0 + exit_drift * late_exit * exit_weight
+        dx = int(round(ox * displacement * exit_boost + tremor_x))
+        dy = int(round(oy * displacement * exit_boost + tremor_y))
+        rotated_rgb, rotated_mask = _rotate_shard_rgb_and_mask(
+            rgb,
+            mask,
+            angle_degrees=rotation * shard_drift * hard * (1.0 + tumble * late_exit * exit_weight),
+            center_x=center_x,
+            center_y=center_y,
+        )
+        shifted_rgb, shifted_mask = _shift_rgb_and_mask(rotated_rgb, rotated_mask, dx, dy)
+        m = shifted_mask[..., None]
+        out = out * (1.0 - m) + shifted_rgb * m
+        coverage = np.maximum(coverage, shifted_mask)
+
+    gap = np.clip((1.0 - coverage) * amount, 0.0, 1.0)
+    out *= (1.0 - gap[..., None] * 0.34)
+
+    line_width = max(0.4, gap_width)
+    spread_progress = amount * (1.0 - 0.35 * decay + 0.25 * hit)
+    spread_width = line_width + max(0.0, crack_spread_pixels) * spread_progress
+    crack_overlay_life = np.clip(0.18 + 0.82 * decay + hit * 0.55, 0.0, 1.0)
+    crack_overlay_life *= crack_residue + (1.0 - crack_residue) * ((1.0 - late_exit) ** 2.25)
+    radius_norm = np.clip(radius / max(1.0, w * 0.58), 0.0, 1.0)
+    crack_width_field = np.maximum(
+        0.28,
+        spread_width * (0.24 + outer_thickness * 0.72 * (radius_norm ** 1.32)),
+    )
+    micro_width = max(0.22, spread_width * 0.22)
+    main_ray_dist = np.full((h, w), w + h, dtype=np.float32)
+    main_ray_profile = np.zeros((h, w), dtype=np.float32)
+    ray_lengths = (0.78, 0.42, 0.62, 0.36, 0.70, 0.48, 0.83)
+    for index, ray_angle in enumerate(boundaries[1:-1]):
+        brittle_kink = hard * (
+            0.032 * np.sign(np.sin(radius * 0.092 + index * 1.7))
+            + 0.018 * np.sign(np.sin(radius * 0.181 + index * 2.3 + 0.4))
+        )
+        warped_ray = ray_angle + brittle_kink + (1.0 - hard * 0.65) * radial * 0.075 * np.sin(
+            radius * 0.055 + index * 1.23
+        )
+        diff = np.arctan2(np.sin(angle - warped_ray), np.cos(angle - warped_ray))
+        ray_dist = np.abs(np.sin(diff)) * radius
+        ray_length = w * (0.28 + 0.48 * ray_lengths[index % len(ray_lengths)])
+        ray_gate = np.clip((ray_length - radius) / max(1.0, w * (0.055 + 0.055 * (1.0 - hard))), 0.0, 1.0)
+        local_width = np.maximum(0.35, crack_width_field * (0.72 + 0.28 * (1.0 - hard)))
+        ray_core = np.exp(-((ray_dist / local_width) ** 2)) * ray_gate
+        main_ray_profile = np.maximum(main_ray_profile, ray_core)
+        main_ray_dist = np.minimum(main_ray_dist, ray_dist)
+    branch_ray_dist = np.full((h, w), w + h, dtype=np.float32)
+    branch_ray_profile = np.zeros((h, w), dtype=np.float32)
+    for index, ray_angle in enumerate((-2.92, -1.23, 0.93, 2.62)):
+        brittle_kink = hard * 0.026 * np.sign(np.sin(radius * 0.13 + index * 2.1 + 1.1))
+        warped_ray = ray_angle + brittle_kink + (1.0 - hard * 0.55) * radial * 0.10 * np.sin(
+            radius * 0.047 + index * 1.7
+        )
+        diff = np.arctan2(np.sin(angle - warped_ray), np.cos(angle - warped_ray))
+        ray_dist = np.abs(np.sin(diff)) * radius
+        ray_start = w * (0.12 + 0.04 * index)
+        ray_end = w * (0.36 + 0.10 * ((index * 3) % 4))
+        ray_gate = np.clip((radius - ray_start) / max(1.0, w * 0.06), 0.0, 1.0)
+        ray_gate *= np.clip((ray_end - radius) / max(1.0, w * 0.08), 0.0, 1.0)
+        local_width = np.maximum(0.30, crack_width_field * 0.55)
+        ray_core = np.exp(-((ray_dist / local_width) ** 2)) * ray_gate
+        branch_ray_profile = np.maximum(branch_ray_profile, ray_core)
+        branch_ray_dist = np.minimum(branch_ray_dist, ray_dist)
+    micro_ray_dist = np.full((h, w), w + h, dtype=np.float32)
+    micro_ray_profile = np.zeros((h, w), dtype=np.float32)
+    micro_angles = (
+        -3.02,
+        -2.88,
+        -2.42,
+        -2.04,
+        -1.72,
+        -1.58,
+        -1.02,
+        -0.72,
+        -0.39,
+        -0.18,
+        0.16,
+        0.43,
+        0.61,
+        0.98,
+        1.27,
+        1.43,
+        1.88,
+        2.13,
+        2.31,
+        2.76,
+    )
+    for index, ray_angle in enumerate(micro_angles):
+        kink = 0.045 * np.sign(np.sin(radius * 0.23 + index * 1.37))
+        diff = np.arctan2(np.sin(angle - ray_angle - kink), np.cos(angle - ray_angle - kink))
+        ray_dist = np.abs(np.sin(diff)) * radius
+        ray_end = w * (0.115 + 0.090 * ((index * 5) % 7) / 6.0)
+        ray_start = w * (0.010 + 0.012 * (index % 3))
+        ray_gate = np.clip((radius - ray_start) / max(1.0, w * 0.025), 0.0, 1.0)
+        ray_gate *= np.clip((ray_end - radius) / max(1.0, w * 0.045), 0.0, 1.0)
+        ray_gate *= np.clip(0.55 + 0.45 * np.sin(index * 1.9 + angle * 2.7), 0.0, 1.0)
+        ray_core = np.exp(-((ray_dist / micro_width) ** 2)) * ray_gate * micro_cracks
+        micro_ray_profile = np.maximum(micro_ray_profile, ray_core)
+        micro_ray_dist = np.minimum(micro_ray_dist, ray_dist + (1.0 - ray_gate) * (w + h))
+    web_profile = np.zeros((h, w), dtype=np.float32)
+    web_dist = np.full((h, w), w + h, dtype=np.float32)
+    ring_spacing = max(4.0, web_ring_spacing)
+    ring_width = np.maximum(0.28, spread_width * (0.16 + outer_thickness * 0.32 * (radius_norm ** 1.18)))
+    lopsided_radius = radius * (
+        1.0
+        + web_lopsided * (0.19 * np.sin(angle - 0.72) + 0.11 * np.sin(angle * 2.0 + 1.65))
+    )
+    lopsided_radius += web_lopsided * (rel_x * 0.08 - rel_y * 0.05)
+    ring_radii = (
+        ring_spacing * 0.72,
+        ring_spacing * 1.54,
+        ring_spacing * 2.28,
+        ring_spacing * 3.88,
+        ring_spacing * 5.42,
+    )
+    for index, ring_radius in enumerate(ring_radii):
+        warped_radius = ring_radius
+        warped_radius += web_irregular * (
+            (1.8 + index * 0.42) * np.sin(angle * (2.0 + index % 3) + index * 1.1)
+            + (1.1 + index * 0.28) * np.sin(angle * (5.0 + index % 2) - index * 0.7)
+        )
+        ring_dist = np.abs(lopsided_radius - warped_radius)
+        arc_noise = (
+            0.42 * np.sin(angle * (2.0 + index * 0.7) + index * 0.8)
+            + 0.35 * np.sin(angle * (5.0 + index % 4) - index * 1.3)
+            + 0.23 * np.sin(lopsided_radius * 0.071 + angle * 1.4 + index * 2.0)
+        )
+        arc_gate = np.clip((arc_noise + 0.74 - web_missing * 0.36) / (1.02 - web_missing * 0.28), 0.0, 1.0)
+        broken_sector = 0.5 + 0.5 * np.sin(angle * (1.15 + index * 0.21) + index * 2.4)
+        broken_sector *= 0.5 + 0.5 * np.sin(angle * (3.8 + index * 0.4) - index * 1.6)
+        arc_gate *= np.clip((broken_sector + 0.34 - web_missing * 0.48) / 0.52, 0.0, 1.0)
+        arc_gate *= np.clip((radius - ring_spacing * 0.48) / max(1.0, ring_spacing * 0.62), 0.0, 1.0)
+        arc_gate *= np.clip((w * (0.50 + 0.16 * np.sin(index * 1.7)) - radius) / max(1.0, w * 0.20), 0.0, 1.0)
+        ring_core = np.exp(-((ring_dist / ring_width) ** 2)) * arc_gate
+        web_profile = np.maximum(web_profile, ring_core)
+        web_dist = np.minimum(web_dist, ring_dist + (1.0 - arc_gate) * (w + h))
+    center_burst = np.exp(-((radius / max(1.0, spread_width * (2.1 + radial))) ** 2))
+    dist_v = main_ray_dist
+    dist_h = branch_ray_dist
+    erosion_noise = (
+        0.36 * np.sin(xx * 0.17 + yy * 0.06 + 3.1)
+        + 0.34 * np.sin(xx * -0.09 + yy * 0.19 + 1.3)
+        + 0.30 * np.sin((xx + yy) * 0.08 + 2.1)
+    )
+    erosion_noise = np.clip((erosion_noise + 1.0) * 0.5, 0.0, 1.0)
+    web_crack = web_profile * web_strength * (0.68 + 0.32 * hard)
+    crack_core = np.maximum(main_ray_profile, branch_ray_profile * (0.35 + 0.65 * branch))
+    crack_core = np.maximum(crack_core, micro_ray_profile * (0.72 + 0.28 * hit))
+    crack_core = np.maximum(crack_core, web_crack)
+    crack_core = np.maximum(crack_core, center_burst * (0.72 + 0.28 * hit))
+    branch_dist = branch_ray_dist
+    crack_branch = branch_ray_profile
+    crack_branch *= np.clip(0.55 + 0.45 * np.sin(xx * 0.12 + yy * 0.04 + 1.1), 0.0, 1.0)
+    crack_energy = np.clip(amount * (0.12 + 0.88 * decay + hit * 0.85), 0.0, 1.0)
+    ragged_edge = np.clip(0.38 + 0.62 * erosion_noise + hit * 0.22, 0.0, 1.0)
+    crack = np.clip((crack_core + crack_branch * 0.46) * ragged_edge * crack_energy, 0.0, 1.0)
+
+    dist_to_crack = np.minimum(
+        np.minimum(np.minimum(np.minimum(dist_v, dist_h), branch_dist * 0.48), web_dist * (1.25 - 0.35 * hard)),
+        micro_ray_dist * 0.56,
+    )
+    eroded_distance = dist_to_crack - erosion_noise * spread_width * max(0.0, crack_erosion)
+    leak_width = max(0.8, leak_spread + crack_spread_pixels * spread_progress * 0.72)
+    leak_region = np.exp(-((eroded_distance / leak_width) ** 2))
+    leak_region *= np.clip(amount * (0.24 + 0.76 * decay + hit * 0.36), 0.0, 1.0)
+    leak_region *= np.clip(0.42 + 0.58 * erosion_noise, 0.0, 1.0)
+    leak_region *= np.clip(0.32 + 0.68 * crack_overlay_life, 0.0, 1.0)
+    shard_surface = np.clip(
+        (main_ray_profile + branch_ray_profile * 0.78) * 0.74
+        + micro_ray_profile * micro_cracks * 0.34
+        + web_profile * web_strength * 0.52
+        + np.exp(-((dist_v / (leak_width * 1.65)) ** 2)) * (0.16 + 0.20 * (1.0 - hard))
+        + np.exp(-((dist_h / (leak_width * 1.55)) ** 2)) * (0.10 + 0.16 * (1.0 - hard))
+        + crack_branch * 0.36,
+        0.0,
+        1.0,
+    )
+    shard_surface *= np.clip(0.35 + 0.65 * np.sin(xx * 0.055 + yy * -0.041 + 2.2) ** 2, 0.0, 1.0)
+    leak_region = np.clip(
+        leak_region
+        + gap * amount * (0.62 + 0.20 * hit) * (0.32 + 0.68 * erosion_noise)
+        + shard_surface * amount * (0.28 + 0.58 * decay + hit * 0.22),
+        0.0,
+        1.0,
+    )
+
+    cyan = _color_array((40, 238, 255))
+    magenta = _color_array((255, 24, 235))
+    violet = _color_array((112, 72, 255))
+    electric = _color_array((24, 108, 255))
+    white = _color_array((246, 252, 255))
+    leak_wave = 0.5 + 0.5 * np.sin(xx * 0.075 - yy * 0.125 + 3.2)
+    leak_cell = 0.5 + 0.5 * np.sin(xx * -0.13 + yy * 0.09 + 0.8)
+    cool_leak = electric * (1.0 - leak_wave[..., None]) + magenta * leak_wave[..., None]
+    cool_leak = cool_leak * (0.62 + 0.38 * leak_cell[..., None]) + violet * (0.38 * (1.0 - leak_cell[..., None]))
+    leak_mix = np.clip(leak_region * max(0.0, leak_alpha), 0.0, 0.68)
+    leak_rgb = np.clip(cool_leak * max(0.0, leak_intensity) + white * (0.10 + 0.18 * hit), 0.0, 255.0)
+    leak_screen = 255.0 - (255.0 - out) * (255.0 - leak_rgb) / 255.0
+    out = out * (1.0 - leak_mix[..., None]) + leak_screen * leak_mix[..., None]
+
+    color_wave = 0.5 + 0.5 * np.sin(xx * 0.19 - yy * 0.11 + 1.8)
+    prism = cyan * (1.0 - color_wave[..., None]) + magenta * color_wave[..., None]
+    prism = prism * prism_color_blend + white * (1.0 - prism_color_blend)
+    edge_fragment = 0.5 + 0.5 * np.sin(xx * 0.23 + yy * 0.31 + 3.9)
+    edge_fragment = np.clip((edge_fragment - 0.24) / 0.56, 0.0, 1.0)
+    edge_mix = np.clip(crack * edge_fragment * crack_overlay_life * edge_glow * (0.32 - 0.12 * spread_progress), 0.0, 0.34)
+    out = out * (1.0 - edge_mix[..., None]) + prism * edge_mix[..., None]
+
+    soft_gap = np.clip(
+        np.exp(-((eroded_distance / max(0.7, spread_width * 0.78)) ** 2)) * amount * crack_overlay_life,
+        0.0,
+        1.0,
+    )
+    out *= (1.0 - soft_gap[..., None] * darken * (0.06 + 0.14 * spread_progress))
+
+    fracture_bevel = np.clip(
+        (
+            main_ray_profile
+            + branch_ray_profile * 0.85
+            + micro_ray_profile * micro_cracks * 0.62
+            + web_profile * web_strength * 0.72
+            + center_burst * 0.72
+        )
+        * amount
+        * crack_overlay_life,
+        0.0,
+        1.0,
+    )
+    bevel_side = 0.5 + 0.5 * np.sin(angle * 7.0 + radius * 0.035 + 0.6)
+    shadow_mask = np.clip(fracture_bevel * bevel_strength * (0.42 + 0.58 * bevel_side), 0.0, 0.46)
+    out *= (1.0 - shadow_mask[..., None] * (0.26 + 0.22 * hard))
+    bevel_highlight = np.clip(fracture_bevel * bevel_strength * (1.0 - bevel_side) * (0.30 + 0.48 * hard), 0.0, 0.44)
+    silver = _color_array((224, 232, 236))
+    highlight_screen = 255.0 - (255.0 - out) * (255.0 - silver) / 255.0
+    out = out * (1.0 - bevel_highlight[..., None]) + highlight_screen * bevel_highlight[..., None]
+
+    web_mask = np.clip(web_profile * web_strength * amount * crack_overlay_life * (0.55 + 0.45 * hard), 0.0, 0.62)
+    web_shadow = np.clip(web_mask * (0.34 + 0.32 * bevel_side), 0.0, 0.34)
+    out *= (1.0 - web_shadow[..., None] * (0.22 + 0.20 * hard))
+    web_glint = np.clip(web_mask * (0.28 + 0.38 * (1.0 - bevel_side)), 0.0, 0.42)
+    web_silver = _color_array((238, 244, 246))
+    web_screen = 255.0 - (255.0 - out) * (255.0 - web_silver) / 255.0
+    out = out * (1.0 - web_glint[..., None]) + web_screen * web_glint[..., None]
+
+    impact_radius = spread_width * (2.0 + 1.2 * amount)
+    ring = np.exp(-(((radius - impact_radius) / max(1.0, spread_width * 0.42)) ** 2))
+    impact_mask = np.clip((ring * 0.65 + center_burst * 0.75) * hit * ring_strength, 0.0, 0.62)
+    out *= (1.0 - impact_mask[..., None] * (0.22 + 0.22 * hard))
+
+    flash = np.clip(hit * hit_flash, 0.0, 1.0)
+    if flash > 0:
+        flash_band = np.exp(-(((xx - center_x) * 0.68 + (yy - center_y) * 0.42) ** 2) / (2.0 * (w * 0.10) ** 2))
+        flash_mask = np.clip(flash_band * flash * (0.45 + crack), 0.0, 0.75)
+        out = out * (1.0 - flash_mask[..., None]) + white * flash_mask[..., None]
+
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")
+
+
 def apply_front_water_ripple_overlay(
     frame: Image.Image,
     butterfly_alpha: Image.Image,
@@ -1551,6 +1963,39 @@ def render_frame(
     prism_flash_refraction_boost: float = 1.15,
     prism_flash_fade_speed: float = 0.86,
     prism_layer_frontmost: bool = False,
+    enable_shatter_transition: bool = False,
+    shatter_hit: float = 0.0,
+    shatter_amount: float = 0.0,
+    shatter_decay: float = 0.0,
+    shatter_offset_pixels: float = 5.0,
+    shatter_gap_width: float = 1.6,
+    shatter_edge_glow: float = 0.78,
+    shatter_prism_color_blend: float = 0.84,
+    shatter_hit_flash: float = 0.92,
+    shatter_jitter_pixels: float = 1.0,
+    shatter_darken: float = 0.22,
+    shatter_leak_alpha: float = 0.42,
+    shatter_leak_intensity: float = 0.76,
+    shatter_leak_spread: float = 5.5,
+    shatter_crack_erosion: float = 0.68,
+    shatter_crack_spread_pixels: float = 4.5,
+    shatter_asymmetry: float = 0.82,
+    shatter_branch_split: float = 0.62,
+    shatter_uneven_offset: float = 0.70,
+    shatter_radial_burst: float = 0.88,
+    shatter_glass_hardness: float = 0.86,
+    shatter_impact_ring: float = 0.72,
+    shatter_bevel_shadow: float = 0.64,
+    shatter_spiderweb_intensity: float = 0.74,
+    shatter_web_ring_spacing: float = 10.5,
+    shatter_web_irregularity: float = 0.68,
+    shatter_web_lopsidedness: float = 0.82,
+    shatter_web_missing_arcs: float = 0.72,
+    shatter_frame_exit_drift: float = 2.35,
+    shatter_fragment_tumble: float = 1.25,
+    shatter_outer_crack_thickness: float = 1.25,
+    shatter_center_micro_cracks: float = 0.78,
+    shatter_crack_residue_after_exit: float = 0.12,
     wing_color_mode: str = "source",
     wing_palette: Palette = ((4, 18, 74), (0, 92, 190), (42, 230, 255)),
     recolor_strength: float = 0.9,
@@ -1862,4 +2307,41 @@ def render_frame(
     )
     if prism_layer_frontmost:
         frame = apply_prism_stack(frame)
+    frame = apply_shatter_transition(
+        frame,
+        t=t,
+        enabled=enable_shatter_transition,
+        shatter_hit=shatter_hit,
+        shatter_amount=shatter_amount,
+        shatter_decay=shatter_decay,
+        offset_pixels=shatter_offset_pixels,
+        gap_width=shatter_gap_width,
+        edge_glow=shatter_edge_glow,
+        prism_color_blend=shatter_prism_color_blend,
+        hit_flash=shatter_hit_flash,
+        jitter_pixels=shatter_jitter_pixels,
+        darken=shatter_darken,
+        leak_alpha=shatter_leak_alpha,
+        leak_intensity=shatter_leak_intensity,
+        leak_spread=shatter_leak_spread,
+        crack_erosion=shatter_crack_erosion,
+        crack_spread_pixels=shatter_crack_spread_pixels,
+        asymmetry=shatter_asymmetry,
+        branch_split=shatter_branch_split,
+        uneven_offset=shatter_uneven_offset,
+        radial_burst=shatter_radial_burst,
+        glass_hardness=shatter_glass_hardness,
+        impact_ring=shatter_impact_ring,
+        bevel_shadow=shatter_bevel_shadow,
+        spiderweb_intensity=shatter_spiderweb_intensity,
+        web_ring_spacing=shatter_web_ring_spacing,
+        web_irregularity=shatter_web_irregularity,
+        web_lopsidedness=shatter_web_lopsidedness,
+        web_missing_arcs=shatter_web_missing_arcs,
+        frame_exit_drift=shatter_frame_exit_drift,
+        fragment_tumble=shatter_fragment_tumble,
+        outer_crack_thickness=shatter_outer_crack_thickness,
+        center_micro_cracks=shatter_center_micro_cracks,
+        crack_residue_after_exit=shatter_crack_residue_after_exit,
+    )
     return frame
